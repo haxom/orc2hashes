@@ -1,0 +1,251 @@
+# ----------------------------------------------------------------------
+# Packaging
+# https://packaging.python.org/en/latest/tutorials/packaging-projects
+# ----------------------------------------------------------------------
+
+[project]
+name = "orc2hashes"
+description = "Extract Windows password hashes from DFIR-Orc"
+authors = [
+  {name = "haxom", email = "haxom@haxom.net" }
+]
+maintainers = [
+  {name = "haxom", email = "haxom@haxom.net" }
+]
+dependencies = [
+  "py7zr==1.1.0",
+  "impacket @ git+https://github.com/fortra/impacket",
+
+]
+
+readme = "README.md"
+requires-python = ">=3.13"
+keywords = ["python"]
+license = "GPL-3.0-or-later"
+
+# See https://pypi.org/classifiers/
+classifiers = [
+
+  #"Development Status :: 1 - Planning",
+  #"Development Status :: 2 - Pre-Alpha",
+  #"Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
+  #"Development Status :: 5 - Production/Stable",
+  #"Development Status :: 6 - Mature",
+  #"Development Status :: 7 - Inactive",
+
+  # Default usage
+  "Environment :: Console",
+
+  # Framework used
+  "Framework :: tox",
+
+  # Indicate who your project is intended for
+  "Intended Audience :: Developers",
+  "Intended Audience :: Pentesters",
+  "Intended Audience :: System Administrators",
+
+  # Target OS
+  "Operating System :: OS Independent",
+
+  # Version available for this project
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3 :: Only",
+
+  # What is the language used in the project
+  "Natural Language :: English",
+
+  # The project is typed
+  "Typing :: Typed"
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/haxom/orc2hashes"
+Issues = "https://github.com/haxom/orc2hashes/issues"
+Documentation = "https://github.com/haxom/orc2hashes#readme"
+Source = "https://github.com/haxom/orc2hashes"
+
+[project.optional-dependencies]
+lint = [
+  "mypy>=1.19.1",
+  "black>=26.1.0",
+  "ruff>=v0.15.0",
+]
+tox = [
+  "tox>=4.34.1",
+]
+
+[tool.setuptools]
+license-files = ["LICENSE"]
+py-modules = ["extractor", "orc2hashes", "processor"]
+
+# ----------------------------------------------------------------------
+# Tox
+# https://pypi.org/project/tox
+# ----------------------------------------------------------------------
+
+[tool.tox]
+legacy_tox_ini = """
+[tox]
+min_version = 4.34
+envlist = lint
+
+[testenv:lint]
+deps = .[lint]
+commands =
+  ruff check .
+  black --diff .
+  mypy .
+"""
+
+# ----------------------------------------------------------------------
+# Black
+# https://pypi.org/project/black
+# ----------------------------------------------------------------------
+
+[tool.black]
+line-length = 120
+target-version  = ["py313"]
+
+# Enable linting on pyi files
+include = "\\.pyi?$"
+
+
+# ----------------------------------------------------------------------
+# Mypy
+# https://pypi.org/project/mypy
+# ----------------------------------------------------------------------
+
+[tool.mypy]
+python_version = 3.13
+exclude = [
+  ".bzr",
+  ".direnv",
+  ".eggs",
+  ".git",
+  ".hg",
+  ".mypy_cache",
+  ".nox",
+  ".pants.d",
+  ".pytype",
+  ".ruff_cache",
+  ".svn",
+  ".tox",
+  ".venv",
+  "__pypackages__",
+  "_build",
+  "buck-out",
+  "build",
+  "dist",
+  "node_modules",
+  "venv",
+]
+enable_error_code = ["ignore-without-code", "truthy-bool", "redundant-expr"]
+
+# Disallow dynamic typing
+disallow_any_unimported = false
+disallow_any_expr = false  # All attribut of argparse.Namespace are Any
+disallow_any_decorated = false  # Too many package doesn't have typed decorator
+disallow_any_generics = true
+disallow_subclassing_any = true
+
+# Disallow untyped definitions and calls
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = false  # Too many decorator are untyped
+
+# None and optional handling
+no_implicit_optional = true
+
+# Configuring warnings
+warn_unused_ignores = true
+warn_no_return = true
+warn_return_any = true
+warn_redundant_casts = true
+
+# Misc things
+strict_equality = true
+
+# Config file
+warn_unused_configs = true
+
+# Ignore missing types
+[[tool.mypy.overrides]]
+module = ["py7zr", "impacket.examples.secretsdump"]
+ignore_missing_imports = true
+
+# ----------------------------------------------------------------------
+# Ruff
+# https://pypi.org/project/ruff
+# ----------------------------------------------------------------------
+
+[tool.ruff]
+exclude = [
+  ".bzr",
+  ".direnv",
+  ".eggs",
+  ".git",
+  ".hg",
+  ".mypy_cache",
+  ".nox",
+  ".pants.d",
+  ".pytype",
+  ".ruff_cache",
+  ".svn",
+  ".tox",
+  ".venv",
+  "__pypackages__",
+  "_build",
+  "buck-out",
+  "build",
+  "dist",
+  "node_modules",
+  "venv",
+]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["ALL"]
+# D203 and D211 are incompatible
+# D212 and D213 are incompatible
+# D400 [*] First line should end with a period
+# D101 Missing docstring in public class
+ignore = ["D203", "D213", "D400", "D101", "PERF203", "N999", "ERA001"]
+fixable = ["ALL"]
+unfixable = []
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+isort.known-first-party = ["orc2hashes"]
+mccabe.max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+# E402 Module level import not at top of file
+# INP001 File `docs\conf.py` is part of an implicit namespace package. Add an `__init__.py`.
+# A001 Variable `copyright` is shadowing a python builtin
+# PTH100 `os.path.abspath()` should be replaced by `Path.resolve()`
+"docs/conf.py" = ["E402", "INP001", "A001", "PTH100"]
+# S101 Use of `assert` detected
+# S603 `subprocess` call: check for execution of untrusted input
+"tests/*.py" = ["S101", "S603"]
+# Q003 [*] Change outer quotes to avoid escaping inner quotes
+# E501 Line too long
+"*/info.py" = ["Q003", "E501"]
+# E501 Line too long
+"*/__main__.py" = ["E501"]
+
+
+# ----------------------------------------------------------------------
+# Pylint
+# https://pylint.pycqa.org/en/latest/index.html
+# ----------------------------------------------------------------------
+
+# We dont use pylint, so we disabled it
+[tool.pylint.main]
+ignore-patterns = ["*"]
+
+[tool.ruff.lint.pylint]
+max-args = 7
