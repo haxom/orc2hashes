@@ -10,7 +10,7 @@ from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
 from records import HashRecord, Record
 
-__VERSION__ = "1.3.0"
+__VERSION__ = "1.4.0"
 
 
 def parse_arguments() -> argparse.Namespace:
