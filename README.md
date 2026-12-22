@@ -6,7 +6,8 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 
 ```
 $ python3 orc2hashes.py --help
-usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
+usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [--output-format {jtr,json,csv}]
+                     [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
@@ -16,6 +17,8 @@ options:
                         DFIR-Orc (.7z) archive(s) or directory containing archives to process
   -o OUTPUT, --output OUTPUT
                         Output file for extracted hashes (default: stdout)
+  --output-format {jtr,json,csv}
+                        Output format (default: jtr)
   -d TEMP_DIR, --temp-dir TEMP_DIR
                         Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
   --keep-temp           Keep the temporary extraction directory
@@ -25,8 +28,16 @@ options:
 
 Sample usage:
   orc2hashes.py -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
-  orc2hashes.py -i archives_dir/ -o hashes.txt -v INFO
+  orc2hashes.py -i archives_dir/ -o hashes.json --output-format json -v INFO
 ```
+
+## Output formats
+
+- `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`).
+- `json`: JSON array of objects with provenance and hash details: `source` (archive file name), `hostname`, `volume_id`, `parent_frn`, `snapshot_id`, `prefix`, `username`, `rid`, `lm_hash`, `nt_hash`, `is_history`, `history_index`, `raw`.
+- `csv`: same fields as `json` with a header row.
+
+History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line.
 
 ## Example
 

@@ -10,6 +10,7 @@ from pathlib import Path
 import py7zr
 
 from extractor import HashExtractor
+from records import HashRecord
 
 HIVE_TYPES = ("SYSTEM", "SAM", "SECURITY")
 
@@ -142,9 +143,9 @@ class OrcProcessor:
         sam_file: Path,
         extractor: HashExtractor,
         hash_prefixes: dict[str, str],
-        all_hashes: list[str],
+        all_records: list[HashRecord],
     ) -> bool:
-        """Extract hashes from a SYSTEM/SAM pair and append new unique hashes."""
+        """Extract hashes from a SYSTEM/SAM pair and append new unique records."""
         try:
             hashes = extractor.extract_sam_hashes(
                 sam_file=str(sam_file),
@@ -171,8 +172,23 @@ class OrcProcessor:
                     hash_line,
                 )
                 continue
+            try:
+                record = HashRecord.from_raw(
+                    hash_line,
+                    source=self.archive_name,
+                    hostname=self.hostname,
+                    prefix=prefix,
+                )
+            except ValueError as e:
+                self.logger.warning(
+                    "Ignoring malformed hash line in archive %s, prefix %s: %s",
+                    self.archive_name,
+                    prefix,
+                    e,
+                )
+                continue
             hash_prefixes[hash_line] = prefix
-            all_hashes.append(hash_line)
+            all_records.append(record)
             new_hashes += 1
             self.logger.info("Hash from archive %s, prefix %s: %s", self.archive_name, prefix, hash_line)
 
@@ -190,9 +206,9 @@ class OrcProcessor:
         self,
         hive_sets: dict[str, dict[str, list[Path]]],
         extractor: HashExtractor,
-    ) -> list[str]:
+    ) -> list[HashRecord]:
         """Extract hashes from all complete hive sets."""
-        all_hashes: list[str] = []
+        all_records: list[HashRecord] = []
         hash_prefixes: dict[str, str] = {}
         attempted_pairs = 0
         failed_pairs = 0
@@ -212,7 +228,7 @@ class OrcProcessor:
                         sam_file,
                         extractor,
                         hash_prefixes,
-                        all_hashes,
+                        all_records,
                     )
                     if not extracted:
                         failed_pairs += 1
@@ -236,19 +252,19 @@ class OrcProcessor:
                 attempted_pairs,
             )
 
-        return all_hashes
+        return all_records
 
     def process_archive(
         self,
         archive_path: Path,
-    ) -> list[str]:
+    ) -> list[HashRecord]:
         """Process a DFIR-Orc archive to extract Windows hashes.
 
         Args:
             archive_path: Path to the 7z archive
 
         Returns:
-            List of extracted hashes
+            List of extracted hash records
 
         """
         self.archive_name = archive_path.name

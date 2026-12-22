@@ -80,7 +80,7 @@ tox = [
 
 [tool.setuptools]
 license-files = ["LICENSE"]
-py-modules = ["extractor", "orc2hashes", "processor"]
+py-modules = ["extractor", "orc2hashes", "output", "processor", "records"]
 
 # ----------------------------------------------------------------------
 # Tox

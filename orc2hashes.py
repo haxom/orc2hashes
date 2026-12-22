@@ -6,9 +6,11 @@ import logging
 import sys
 from pathlib import Path
 
+from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
+from records import HashRecord
 
-__VERSION__ = "1.1.0"
+__VERSION__ = "1.2.0"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -34,6 +36,12 @@ Sample usage:
         help="DFIR-Orc (.7z) archive(s) or directory containing archives to process",
     )
     parser.add_argument("-o", "--output", type=str, help="Output file for extracted hashes (default: stdout)")
+    parser.add_argument(
+        "--output-format",
+        choices=OUTPUT_FORMATS,
+        default="jtr",
+        help="Output format (default: jtr)",
+    )
     parser.add_argument(
         "-d",
         "--temp-dir",
@@ -104,7 +112,7 @@ def resolve_archives(args: argparse.Namespace) -> list[Path]:
     return archives
 
 
-def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[str]:
+def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[HashRecord]:
     """Process a single archive with a dedicated temporary directory."""
     processor: OrcProcessor | None = None
     try:
@@ -115,18 +123,21 @@ def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool
             processor.cleanup()
 
 
-def write_hashes(hashes: list[str], output: str | None, logger: logging.Logger) -> None:
-    """Write extracted hashes to a file or stdout."""
+def write_output(
+    records: list[HashRecord],
+    output: str | None,
+    output_format: str,
+    logger: logging.Logger,
+) -> None:
+    """Write extracted records to a file or stdout in the requested format."""
+    content = format_output(records, output_format)
     if output:
         output_path = Path(output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with output_path.open("w", encoding="utf-8") as f:
-            if hashes:
-                f.write("\n".join(hashes) + "\n")
+        output_path.write_text(content, encoding="utf-8")
         logger.info("Hashes written to: %s", output)
     else:
-        for hash_line in hashes:
-            print(hash_line)  # noqa: T201
+        sys.stdout.write(content)
 
 
 def exit_code_for_errors(errors: list[Exception]) -> int:
@@ -140,23 +151,23 @@ def exit_code_for_errors(errors: list[Exception]) -> int:
 
 def process_archives(archives: list[Path], args: argparse.Namespace, logger: logging.Logger) -> int:
     """Process all resolved archives and write combined output."""
-    all_hashes: list[str] = []
+    all_records: list[HashRecord] = []
     failed_archives: list[tuple[Path, Exception]] = []
 
     for archive_path in archives:
         logger.info("Processing of archive: %s", archive_path)
         try:
-            hashes = process_archive(archive_path, args.temp_dir, keep_temp=args.keep_temp)
+            records = process_archive(archive_path, args.temp_dir, keep_temp=args.keep_temp)
         except Exception as e:
             failed_archives.append((archive_path, e))
             logger.exception("Failed to process archive %s", archive_path)
             continue
-        all_hashes.extend(hashes)
-        logger.info("Archive %s: %d hash(es) extracted", archive_path.name, len(hashes))
+        all_records.extend(records)
+        logger.info("Archive %s: %d hash(es) extracted", archive_path.name, len(records))
 
     if not failed_archives or len(failed_archives) < len(archives):
-        logger.info("Total: %d hash(es) extracted", len(all_hashes))
-        write_hashes(all_hashes, args.output, logger)
+        logger.info("Total: %d hash(es) extracted", len(all_records))
+        write_output(all_records, args.output, args.output_format, logger)
 
     if failed_archives:
         logger.error("Processing failed for %d archive(s) out of %d", len(failed_archives), len(archives))
