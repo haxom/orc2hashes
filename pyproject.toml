@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 keywords = ["python"]
 license = "GPL-3.0-or-later"
 
@@ -50,6 +50,7 @@ classifiers = [
 
   # Version available for this project
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3 :: Only",
 
@@ -107,7 +108,7 @@ commands =
 
 [tool.black]
 line-length = 120
-target-version  = ["py313"]
+target-version  = ["py312"]
 
 # Enable linting on pyi files
 include = "\\.pyi?$"
@@ -119,7 +120,7 @@ include = "\\.pyi?$"
 # ----------------------------------------------------------------------
 
 [tool.mypy]
-python_version = 3.13
+python_version = "3.12"
 exclude = [
   ".bzr",
   ".direnv",
@@ -207,7 +208,7 @@ exclude = [
   "venv",
 ]
 line-length = 120
-target-version = "py313"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["ALL"]
