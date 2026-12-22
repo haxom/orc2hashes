@@ -7,7 +7,8 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 ```
 $ python3 orc2hashes.py --help
 usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [--output-format {jtr,json,csv}]
-                     [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
+                     [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--quiet] [--log-file PATH]
+                     [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
@@ -24,6 +25,8 @@ options:
   --keep-temp           Keep the temporary extraction directory
   -v VERBOSE, --verbose VERBOSE
                         Verbose output (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+  --quiet               Only show WARNING and above on the console
+  --log-file PATH       Append log messages to PATH (created with 0600 permissions)
   --version             show program's version number and exit
 
 Sample usage:
@@ -42,6 +45,12 @@ Sample usage:
 
 History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line. History LSA secrets are kept as well and flagged with `is_history` when their name carries a `_history` suffix.
 
+## Logging
+
+- Logs are written to stderr. `INFO` (default) gives per-archive and per-prefix summaries; each hash and LSA secret detail is logged at `DEBUG` (`-v DEBUG`).
+- `--quiet` restricts console output to `WARNING` and above.
+- `--log-file PATH` appends logs to `PATH` at the selected verbosity (default `INFO`), creating parent directories if needed and setting the file permissions to `0600`.
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
@@ -55,7 +64,7 @@ Third-party dependencies:
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuratio, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).
 
 ```bash
-$ python3 orc2hashes.py -i ORC_WorkStation_Hostname_General.7z -o hashes.txt -v INFO
+$ python3 orc2hashes.py -i ORC_WorkStation_Hostname_General.7z -o hashes.txt
 
 2026-02-09 22:44:54,524 - INFO - Processing of archive: ORC_WorkStation_Hostname_General.7z
 2026-02-09 22:44:54,525 - INFO - Temporary directory: /tmp/orc2hashes_bhlqbqe5
@@ -66,29 +75,16 @@ $ python3 orc2hashes.py -i ORC_WorkStation_Hostname_General.7z -o hashes.txt -v 
 2026-02-09 22:45:08,329 - INFO - Found 2 SYSTEM files
 2026-02-09 22:45:08,329 - INFO - Found 2 SAM files
 2026-02-09 22:45:08,329 - INFO - Found 2 SECURITY files
-2026-02-09 22:45:08,329 - INFO - SYSTEM file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_170000000FDB14_10D000000010114_0_SYSTEM_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,329 - INFO - SYSTEM file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_35300000000ECED_12000000072A3C_4_SYSTEM_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,330 - INFO - SAM file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_170000000FDB14_12000000103586_4_SAM_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,330 - INFO - SAM file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_35300000000ECED_F000000072A36_4_SAM_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,330 - INFO - SECURITY file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_170000000FDB14_130000001035CD_4_SECURITY_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,330 - INFO - SECURITY file: /tmp/orc2hashes_bhlqbqe5/SystemHives/2C0E1BF30E1BB534_35300000000ECED_12000000072A39_4_SECURITY_{00000000-0000-0000-0000-000000000000}.data
-2026-02-09 22:45:08,330 - INFO - Extracting hashes from SYSTEM and SAM files...
-2026-02-09 22:45:08,347 - INFO - Target system bootKey: 0xabcdefghijklmnopqrstuvwxyz01234567890
-2026-02-09 22:45:08,361 - INFO - Dumping local SAM hashes (uid:rid:lmhash:nthash)
-2026-02-09 22:45:08,464 - INFO - Hashes: 4 hash(es) extracted
-2026-02-09 22:45:08,480 - INFO - Target system bootKey: 0xabcdefghijklmnopqrstuvwxyz01234567890
-2026-02-09 22:45:08,492 - INFO - Dumping local SAM hashes (uid:rid:lmhash:nthash)
-2026-02-09 22:45:08,599 - INFO - Hashes: 5 hash(es) extracted
-2026-02-09 22:45:08,621 - INFO - Target system bootKey: 0xabcdefghijklmnopqrstuvwxyz01234567890
-2026-02-09 22:45:08,632 - INFO - Dumping local SAM hashes (uid:rid:lmhash:nthash)
-2026-02-09 22:45:08,731 - INFO - Hashes: 4 hash(es) extracted
-2026-02-09 22:45:08,753 - INFO - Target system bootKey: 0xabcdefghijklmnopqrstuvwxyz01234567890
-2026-02-09 22:45:08,763 - INFO - Dumping local SAM hashes (uid:rid:lmhash:nthash)
-2026-02-09 22:45:08,872 - INFO - Hashes: 5 hash(es) extracted
-2026-02-09 22:45:08,872 - INFO - Total: 18 hash(es) extracted
-2026-02-09 22:45:08,873 - INFO - Hashes written to: hashes.txt
-2026-02-09 22:45:08,873 - INFO - Cleaning up temporary files...
+...
+2026-02-09 22:45:08,330 - INFO - Extracting hashes from SYSTEM and SAM files in archive ORC_WorkStation_Hostname_General.7z...
+2026-02-09 22:45:08,330 - INFO - Extracting LSA secrets from SYSTEM and SECURITY files in archive ORC_WorkStation_Hostname_General.7z...
+...
+2026-02-09 22:45:08,464 - INFO - Archive ORC_WorkStation_Hostname_General.7z, prefix <VolumeID>_<ParentFRN>_<SNAPSHOTID>: 3 hash(es) extracted from SYSTEM=..., SAM=...
+2026-02-09 22:45:08,599 - INFO - Archive ORC_WorkStation_Hostname_General.7z, prefix <VolumeID>_<ParentFRN>_<SNAPSHOTID>: 15 LSA secret(s) extracted from SYSTEM=..., SECURITY=...
 2026-02-09 22:45:08,913 - INFO - Cleanup completed
+2026-02-09 22:45:08,914 - INFO - Archive ORC_WorkStation_Hostname_General.7z: 3 hash(es) and 15 LSA secret(s) extracted
+2026-02-09 22:45:08,914 - INFO - Total: 3 hash(es) and 15 LSA secret(s) extracted
+2026-02-09 22:45:08,915 - INFO - Hashes written to: hashes.txt
 
 $ cat hashes.txt
 <JtR–ready hashes>

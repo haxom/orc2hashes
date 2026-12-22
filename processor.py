@@ -193,7 +193,7 @@ class OrcProcessor:
             hash_prefixes[hash_line] = prefix
             all_records.append(record)
             new_hashes += 1
-            self.logger.info("Hash from archive %s, prefix %s: %s", self.archive_name, prefix, hash_line)
+            self.logger.debug("Hash from archive %s, prefix %s: %s", self.archive_name, prefix, hash_line)
 
         self.logger.info(
             "Archive %s, prefix %s: %d hash(es) extracted from SYSTEM=%s, SAM=%s",
@@ -261,7 +261,7 @@ class OrcProcessor:
             secret_prefixes[key] = prefix
             all_secrets.append(record)
             new_secrets += 1
-            self.logger.info(
+            self.logger.debug(
                 "LSA secret from archive %s, prefix %s: %s (%s)",
                 self.archive_name,
                 prefix,

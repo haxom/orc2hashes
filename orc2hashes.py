@@ -12,7 +12,45 @@ from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
 from records import HashRecord, Record
 
-__VERSION__ = "1.5.0"
+__VERSION__ = "1.6.0"
+
+LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
+LOG_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
+}
+
+
+def configure_logging(verbose: str, *, quiet: bool = False, log_file: str | None = None) -> None:
+    """Configure console logging and an optional log file."""
+    level_name = verbose.upper()
+    if level_name not in LOG_LEVELS:
+        msg = f"Invalid verbosity level: {verbose}. Choose from DEBUG, INFO, WARNING, ERROR, CRITICAL."
+        raise ValueError(msg)
+    level = LOG_LEVELS[level_name]
+
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(max(level, logging.WARNING) if quiet else level)
+    console_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    handlers: list[logging.Handler] = [console_handler]
+
+    if log_file:
+        log_path = Path(log_file)
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            file_handler = logging.FileHandler(log_path, mode="a", encoding="utf-8")
+            log_path.chmod(0o600)
+        except OSError as e:
+            msg = f"Cannot open log file: {log_path} ({e})"
+            raise ValueError(msg) from e
+        file_handler.setLevel(level)
+        file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        handlers.append(file_handler)
+
+    logging.basicConfig(level=level, handlers=handlers, force=True)
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -63,6 +101,18 @@ Sample usage:
         default="INFO",
         help="Verbose output (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Only show WARNING and above on the console",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=str,
+        default=None,
+        metavar="PATH",
+        help="Append log messages to PATH (created with 0600 permissions)",
+    )
 
     parser.add_argument(
         "--version",
@@ -75,10 +125,6 @@ Sample usage:
 
 def resolve_archives(args: argparse.Namespace) -> list[Path]:
     """Resolve and validate input archives."""
-    if args.verbose.upper() not in ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]:
-        msg = f"Invalid verbosity level: {args.verbose}. Choose from DEBUG, INFO, WARNING, ERROR, CRITICAL."
-        raise ValueError(msg)
-
     archives: list[Path] = []
     seen: set[Path] = set()
     for raw_input in args.input:
@@ -197,7 +243,7 @@ def main() -> int:
 
     try:
         args = parse_arguments()
-        logging.basicConfig(level=args.verbose.upper(), format="%(asctime)s - %(levelname)s - %(message)s")
+        configure_logging(args.verbose, quiet=args.quiet, log_file=args.log_file)
         archives = resolve_archives(args)
         return process_archives(archives, args, logger)
     except FileNotFoundError as e:
