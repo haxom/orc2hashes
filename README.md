@@ -7,8 +7,8 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 ```
 $ python3 orc2hashes.py --help
 usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [--output-format {jtr,json,csv}]
-                     [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--quiet] [--log-file PATH]
-                     [--version]
+                     [-d TEMP_DIR] [--keep-temp] [--max-unpacked-size MIB] [-v VERBOSE]
+                     [--quiet] [--log-file PATH] [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
@@ -23,6 +23,8 @@ options:
   -d TEMP_DIR, --temp-dir TEMP_DIR
                         Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
   --keep-temp           Keep the temporary extraction directory
+  --max-unpacked-size MIB
+                        Maximum uncompressed size of selected files per archive in MiB (default: 4096)
   -v VERBOSE, --verbose VERBOSE
                         Verbose output (DEBUG, INFO, WARNING, ERROR, CRITICAL)
   --quiet               Only show WARNING and above on the console
@@ -50,6 +52,13 @@ History hashes (`user_historyN`) are always kept. In structured formats, they ar
 - Logs are written to stderr. `INFO` (default) gives per-archive and per-prefix summaries; each hash and LSA secret detail is logged at `DEBUG` (`-v DEBUG`).
 - `--quiet` restricts console output to `WARNING` and above.
 - `--log-file PATH` appends logs to `PATH` at the selected verbosity (default `INFO`), creating parent directories if needed and setting the file permissions to `0600`.
+
+## Security
+
+- Archive entry names are validated before extraction: absolute paths, drive paths, NUL bytes and `..` components are rejected.
+- Symlink, junction and socket entries are refused; extracted files used by the tool are verified to be regular files inside the temporary directory.
+- `--max-unpacked-size` limits the total uncompressed size of selected files per archive (in MiB, default `4096`).
+- Output files written with `-o` are restricted to permissions `0600`.
 
 ## License
 

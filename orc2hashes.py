@@ -12,7 +12,7 @@ from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
 from records import HashRecord, Record
 
-__VERSION__ = "1.6.0"
+__VERSION__ = "1.7.0"
 
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_LEVELS = {
@@ -95,6 +95,13 @@ Sample usage:
         help="Keep the temporary extraction directory",
     )
     parser.add_argument(
+        "--max-unpacked-size",
+        type=int,
+        default=4096,
+        metavar="MIB",
+        help="Maximum uncompressed size of selected files per archive in MiB (default: 4096)",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         type=str,
@@ -125,6 +132,10 @@ Sample usage:
 
 def resolve_archives(args: argparse.Namespace) -> list[Path]:
     """Resolve and validate input archives."""
+    if args.max_unpacked_size <= 0:
+        msg = "The --max-unpacked-size value must be a positive integer (MiB)."
+        raise ValueError(msg)
+
     archives: list[Path] = []
     seen: set[Path] = set()
     for raw_input in args.input:
@@ -160,11 +171,21 @@ def resolve_archives(args: argparse.Namespace) -> list[Path]:
     return archives
 
 
-def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[Record]:
+def process_archive(
+    archive_path: Path,
+    temp_dir: str | None,
+    *,
+    keep_temp: bool,
+    max_unpacked_size: int,
+) -> list[Record]:
     """Process a single archive with a dedicated temporary directory."""
     processor: OrcProcessor | None = None
     try:
-        processor = OrcProcessor(temp_dir=temp_dir, keep_temp=keep_temp)
+        processor = OrcProcessor(
+            temp_dir=temp_dir,
+            keep_temp=keep_temp,
+            max_unpacked_size=max_unpacked_size,
+        )
         return processor.process_archive(archive_path=archive_path)
     finally:
         if processor is not None:
@@ -183,6 +204,8 @@ def write_output(
         output_path = Path(output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(content, encoding="utf-8")
+        if output_path.is_file():
+            output_path.chmod(0o600)
         logger.info("Hashes written to: %s", output)
     else:
         sys.stdout.write(content)
@@ -211,7 +234,12 @@ def process_archives(archives: list[Path], args: argparse.Namespace, logger: log
     for archive_path in archives:
         logger.info("Processing of archive: %s", archive_path)
         try:
-            records = process_archive(archive_path, args.temp_dir, keep_temp=args.keep_temp)
+            records = process_archive(
+                archive_path,
+                args.temp_dir,
+                keep_temp=args.keep_temp,
+                max_unpacked_size=args.max_unpacked_size * 1024 * 1024,
+            )
         except Exception as e:
             failed_archives.append((archive_path, e))
             logger.exception("Failed to process archive %s", archive_path)

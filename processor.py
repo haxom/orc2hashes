@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import py7zr
@@ -16,6 +17,7 @@ from extractor import HashExtractor
 from records import HashRecord, Record, SecretRecord
 
 HIVE_TYPES = ("SYSTEM", "SAM", "SECURITY")
+DEFAULT_MAX_UNPACKED_SIZE = 4 * 1024**3
 
 # Hive filename format: VolumeID_ParentFRN_FRN_<n>_<HIVE_TYPE>_{SNAPSHOTID}.data
 _HIVE_FILENAME_RE = re.compile(
@@ -40,6 +42,56 @@ def _parse_hive_filename(path: Path) -> tuple[str, str] | None:
 
     prefix = f"{match['volume_id']}_{match['parent_frn']}_{match['snapshot_id']}"
     return prefix, match["hive_type"]
+
+
+def _validate_archive_entry_name(name: str) -> None:
+    """Reject archive entry names that could escape the extraction directory."""
+    if not name or "\x00" in name:
+        msg = f"Unsafe archive entry name: {name!r}"
+        raise ValueError(msg)
+    if name.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", name):
+        msg = f"Unsafe absolute archive entry name: {name!r}"
+        raise ValueError(msg)
+    if ".." in re.split(r"[\\/]", name):
+        msg = f"Unsafe archive entry name with parent traversal: {name!r}"
+        raise ValueError(msg)
+
+
+def _select_safe_targets(
+    archive: py7zr.SevenZipFile,
+    predicate: Callable[[str], bool],
+    max_unpacked_size: int,
+) -> list[str]:
+    """Select safe archive entries matching a predicate and enforce a size limit."""
+    selected: list[str] = []
+    total_unpacked = 0
+    for entry in archive.files:
+        name = str(entry.filename)
+        if not predicate(name):
+            continue
+        _validate_archive_entry_name(name)
+        if entry.is_symlink or entry.is_junction or entry.is_socket:
+            msg = f"Unsafe special archive entry: {name!r}"
+            raise ValueError(msg)
+        if not entry.is_directory:
+            total_unpacked += int(entry.uncompressed or 0)
+            if total_unpacked > max_unpacked_size:
+                msg = f"Selected files exceed max uncompressed size ({max_unpacked_size} bytes): {name}"
+                raise ValueError(msg)
+        selected.append(name)
+    return selected
+
+
+def _verify_extracted_file(path: Path, base_dir: Path) -> Path:
+    """Ensure an extracted file is a regular file contained in base_dir."""
+    if path.is_symlink():
+        msg = f"Refusing symlink extracted from archive: {path}"
+        raise ValueError(msg)
+    resolved = path.resolve()
+    if not resolved.is_relative_to(base_dir.resolve()) or not resolved.is_file():
+        msg = f"Extracted path is outside the temporary directory or not a regular file: {path}"
+        raise ValueError(msg)
+    return resolved
 
 
 def _resolve_temp_base(temp_dir: str | None) -> Path:
@@ -80,16 +132,28 @@ def _resolve_temp_base(temp_dir: str | None) -> Path:
 class OrcProcessor:
     """Class to process DFIR-Orc archive and extract hashes."""
 
-    def __init__(self, temp_dir: str | None = None, *, keep_temp: bool = False) -> None:
+    def __init__(
+        self,
+        temp_dir: str | None = None,
+        *,
+        keep_temp: bool = False,
+        max_unpacked_size: int = DEFAULT_MAX_UNPACKED_SIZE,
+    ) -> None:
         """Initialize the DFIR-Orc processor.
 
         Args:
             temp_dir: Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
             keep_temp: Keep the temporary extraction directory after processing
+            max_unpacked_size: Maximum uncompressed size in bytes for selected archive entries
 
         """
+        if max_unpacked_size <= 0:
+            msg = "Maximum unpacked size must be a positive number of bytes"
+            raise ValueError(msg)
+
         self.logger = logging.getLogger("orc2hashes")
         self.keep_temp = keep_temp
+        self.max_unpacked_size = max_unpacked_size
         self.archive_name = ""
 
         # Create a temporary directory for extraction
@@ -393,14 +457,18 @@ class OrcProcessor:
         self.logger.info("Extracted hostname: %s", self.hostname)
 
         # Extract GetThis_Default.7z from the archive if it exists
-        getthis_path = None
+        getthis_path: Path | None = None
         with py7zr.SevenZipFile(archive_path, mode="r") as archive:
-            for name in archive.getnames():
-                if name.endswith("GetThis_Default.7z"):
-                    getthis_path = self.temp_dir / "GetThis_Default.7z"
-                    archive.extract(targets=[name], path=self.temp_dir)
-                    self.logger.info("Extracted GetThis_Default.7z to: %s", getthis_path)
-                    break
+            getthis_targets = _select_safe_targets(
+                archive,
+                lambda name: name.endswith("GetThis_Default.7z"),
+                self.max_unpacked_size,
+            )
+            if getthis_targets:
+                getthis_target = getthis_targets[0]
+                archive.extract(targets=[getthis_target], path=self.temp_dir)
+                getthis_path = _verify_extracted_file(self.temp_dir / getthis_target, self.temp_dir)
+                self.logger.info("Extracted GetThis_Default.7z to: %s", getthis_path)
 
         if not getthis_path or not getthis_path.exists():
             msg = f"GetThis_Default.7z not found in archive {self.archive_name}."
@@ -409,7 +477,11 @@ class OrcProcessor:
 
         # Extract SystemHives from GetThis_Default.7z
         with py7zr.SevenZipFile(getthis_path, mode="r") as archive:
-            files_to_extract = [name for name in archive.getnames() if name.startswith("SystemHives")]
+            files_to_extract = _select_safe_targets(
+                archive,
+                lambda name: name.startswith("SystemHives"),
+                self.max_unpacked_size,
+            )
             if files_to_extract:
                 archive.extract(targets=files_to_extract, path=self.temp_dir)
             else:
@@ -419,9 +491,17 @@ class OrcProcessor:
         self.logger.info("Extracted SystemHives to: %s", self.temp_dir)
 
         # List all SYSTEM, SECURITY and SAM files in the extracted directory
-        system_files = sorted(self.temp_dir.glob("SystemHives/*SYSTEM*"))
-        sam_files = sorted(self.temp_dir.glob("SystemHives/*SAM*"))
-        security_files = sorted(self.temp_dir.glob("SystemHives/*SECURITY*"))
+        systemhives_dir = self.temp_dir / "SystemHives"
+        if systemhives_dir.is_symlink():
+            msg = f"Refusing symlink SystemHives directory in archive {self.archive_name}"
+            raise ValueError(msg)
+        system_files = [
+            _verify_extracted_file(path, self.temp_dir) for path in sorted(systemhives_dir.glob("*SYSTEM*"))
+        ]
+        sam_files = [_verify_extracted_file(path, self.temp_dir) for path in sorted(systemhives_dir.glob("*SAM*"))]
+        security_files = [
+            _verify_extracted_file(path, self.temp_dir) for path in sorted(systemhives_dir.glob("*SECURITY*"))
+        ]
 
         self.logger.info("Found %d SYSTEM files", len(system_files))
         self.logger.info("Found %d SAM files", len(sam_files))
