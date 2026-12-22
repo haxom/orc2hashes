@@ -76,6 +76,9 @@ lint = [
   "black>=26.1.0",
   "ruff>=v0.15.0",
 ]
+test = [
+  "pytest>=8.0.0",
+]
 tox = [
   "tox>=4.34.1",
 ]
@@ -87,6 +90,12 @@ py-modules = ["extractor", "orc2hashes", "output", "processor", "records"]
 
 [tool.setuptools.dynamic]
 version = {attr = "orc2hashes.__VERSION__"}
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
 
 # ----------------------------------------------------------------------
 # Tox
@@ -237,7 +246,7 @@ mccabe.max-complexity = 12
 "docs/conf.py" = ["E402", "INP001", "A001", "PTH100"]
 # S101 Use of `assert` detected
 # S603 `subprocess` call: check for execution of untrusted input
-"tests/*.py" = ["S101", "S603"]
+"tests/*.py" = ["S101", "S603", "SLF001", "D103", "PLR2004", "S105", "S106", "S107"]
 # Q003 [*] Change outer quotes to avoid escaping inner quotes
 # E501 Line too long
 "*/info.py" = ["Q003", "E501"]

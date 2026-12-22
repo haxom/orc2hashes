@@ -53,6 +53,19 @@ History hashes (`user_historyN`) are always kept. In structured formats, they ar
 - `--quiet` restricts console output to `WARNING` and above.
 - `--log-file PATH` appends logs to `PATH` at the selected verbosity (default `INFO`), creating parent directories if needed and setting the file permissions to `0600`.
 
+## Running tests
+
+```bash
+pip install -e ".[test]"
+pytest
+```
+
+Unit tests use synthetic archives and do not need external data. Integration
+tests run against the reference DFIR-Orc archive described in
+[tests/data/README.md](tests/data/README.md); they are skipped when the archive
+is missing. Set `ORC2HASHES_TEST_ARCHIVE=/path/to/archive.7z` to use another
+copy.
+
 ## Security
 
 - Archive entry names are validated before extraction: absolute paths, drive paths, NUL bytes and `..` components are rejected.

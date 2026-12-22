@@ -12,7 +12,7 @@ from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
 from records import HashRecord, Record
 
-__VERSION__ = "1.8.0"
+__VERSION__ = "1.9.0"
 
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_LEVELS = {

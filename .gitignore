@@ -30,3 +30,7 @@ mypy.ini
 
 # test caches
 .tox/
+.pytest_cache/
+
+# test data (reference archive downloaded separately)
+tests/data/*.7z
