@@ -102,8 +102,10 @@ Third-party dependencies:
 
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuration, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).
 
+The shareable reference archive used by the integration tests is documented in [tests/data/README.md](tests/data/README.md) and stored under `tests/data/` locally.
+
 ```bash
-$ orc2hashes -i ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z --quiet
+$ orc2hashes -i tests/data/ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z --quiet
 Administrator:500:aad3b435b51404eeaad3b435b51404ee:c66d72021a2d4744409969a581a1705e:::
 Guest:501:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
 DefaultAccount:503:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
