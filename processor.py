@@ -1,6 +1,7 @@
 """Processor for DFIR-Orc archive."""
 
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -37,25 +38,58 @@ def _parse_hive_filename(path: Path) -> tuple[str, str] | None:
     return prefix, match["hive_type"]
 
 
+def _resolve_temp_base(temp_dir: str | None) -> Path:
+    """Resolve and validate the base directory for temporary extraction.
+
+    Args:
+        temp_dir: Base directory from --temp-dir, or None
+
+    Returns:
+        Existing base directory path
+
+    """
+    base_dir: Path
+    source: str | None
+    if temp_dir:
+        base_dir = Path(temp_dir)
+        source = "--temp-dir"
+    elif os.environ.get("TMPDIR"):
+        base_dir = Path(os.environ["TMPDIR"])
+        source = "TMPDIR"
+    else:
+        base_dir = Path("/tmp")  # noqa: S108
+        source = None
+
+    if not base_dir.exists():
+        msg = f"The temporary directory does not exist: {base_dir}"
+        if source:
+            msg += f" (from {source})"
+        raise FileNotFoundError(msg)
+    if not base_dir.is_dir():
+        msg = f"The temporary directory is not a directory: {base_dir}"
+        if source:
+            msg += f" (from {source})"
+        raise ValueError(msg)
+    return base_dir
+
+
 class OrcProcessor:
     """Class to process DFIR-Orc archive and extract hashes."""
 
-    def __init__(self, temp_dir: str | None = None) -> None:
+    def __init__(self, temp_dir: str | None = None, *, keep_temp: bool = False) -> None:
         """Initialize the DFIR-Orc processor.
 
         Args:
-            temp_dir: Temporary directory for extraction (if None, a unique temp directory will be created)
+            temp_dir: Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
+            keep_temp: Keep the temporary extraction directory after processing
 
         """
         self.logger = logging.getLogger("orc2hashes")
+        self.keep_temp = keep_temp
 
         # Create a temporary directory for extraction
-        if temp_dir:
-            self.temp_dir = Path(tempfile.mkdtemp(dir=temp_dir, prefix="orc2hashes_"))
-            self._auto_temp = False
-        else:
-            self.temp_dir = Path(tempfile.mkdtemp(prefix="orc2hashes_"))
-            self._auto_temp = True
+        base_dir = _resolve_temp_base(temp_dir)
+        self.temp_dir = Path(tempfile.mkdtemp(dir=base_dir, prefix="orc2hashes_"))
 
         self.logger.info("Temporary directory: %s", self.temp_dir)
 
@@ -176,7 +210,11 @@ class OrcProcessor:
                     if not extracted:
                         failed_pairs += 1
 
-        if attempted_pairs > 0 and failed_pairs == attempted_pairs:
+        if attempted_pairs == 0:
+            msg = "No complete SYSTEM/SAM hive set found; no hashes extracted"
+            self.logger.error(msg)
+            raise FileNotFoundError(msg)
+        if failed_pairs == attempted_pairs:
             msg = f"All {attempted_pairs} SYSTEM/SAM extraction(s) failed; no hashes extracted"
             self.logger.error(msg)
             raise RuntimeError(msg)
@@ -246,6 +284,14 @@ class OrcProcessor:
         self.logger.info("Found %d SAM files", len(sam_files))
         self.logger.info("Found %d SECURITY files", len(security_files))
 
+        if not system_files or not sam_files:
+            msg = (
+                "No SYSTEM and/or SAM hive files found in SystemHives "
+                f"(SYSTEM={len(system_files)}, SAM={len(sam_files)})"
+            )
+            self.logger.error(msg)
+            raise FileNotFoundError(msg)
+
         for sf in system_files:
             self.logger.info("SYSTEM file: %s", sf)
         for sf in sam_files:
@@ -270,8 +316,13 @@ class OrcProcessor:
         return self._extract_hashes(hive_sets, extractor)
 
     def cleanup(self) -> None:
-        """Clean up temporary files if auto temp directory was created."""
-        if self.temp_dir.exists():
-            self.logger.info("Cleaning up temporary files...")
-            shutil.rmtree(self.temp_dir)
-            self.logger.info("Cleanup completed")
+        """Clean up temporary files unless keep_temp is enabled."""
+        if not self.temp_dir.exists():
+            return
+        if self.keep_temp:
+            self.logger.info("Temporary directory kept: %s", self.temp_dir)
+            return
+
+        self.logger.info("Cleaning up temporary files...")
+        shutil.rmtree(self.temp_dir)
+        self.logger.info("Cleanup completed")

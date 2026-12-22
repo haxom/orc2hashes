@@ -4,12 +4,11 @@
 import argparse
 import logging
 import sys
-import tempfile
 from pathlib import Path
 
 from processor import OrcProcessor
 
-__VERSION__ = "1.0.2"
+__VERSION__ = "1.0.3"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -30,8 +29,13 @@ Sample usage:
         "-d",
         "--temp-dir",
         type=str,
-        default=tempfile.gettempdir(),
-        help="Temporary directory for extraction (default: system temp directory)",
+        default=None,
+        help="Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)",
+    )
+    parser.add_argument(
+        "--keep-temp",
+        action="store_true",
+        help="Keep the temporary extraction directory",
     )
     parser.add_argument(
         "-v",
@@ -83,7 +87,7 @@ def main() -> int:
         validate_inputs(args)
 
         logger.info("Processing of archive: %s", args.input)
-        processor = OrcProcessor(temp_dir=args.temp_dir)
+        processor = OrcProcessor(temp_dir=args.temp_dir, keep_temp=args.keep_temp)
 
         hashes = processor.process_archive(
             archive_path=Path(args.input),
