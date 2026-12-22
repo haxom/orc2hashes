@@ -6,11 +6,13 @@
 import csv
 import io
 import json
+import re
 from collections.abc import Sequence
 
-from records import RECORD_FIELDS, HashRecord, Record
+from records import RECORD_FIELDS, HashRecord, Record, SecretRecord
 
 OUTPUT_FORMATS = ("jtr", "json", "csv")
+_MACHINE_HASH_VALUE_RE = re.compile(r"^(?P<lm>[0-9a-fA-F]{32}):(?P<nt>[0-9a-fA-F]{32}):::$")
 
 
 def format_output(records: Sequence[Record], output_format: str) -> str:
@@ -35,11 +37,28 @@ def format_output(records: Sequence[Record], output_format: str) -> str:
 
 
 def _format_jtr(records: Sequence[Record]) -> str:
-    """Format hash records as JtR-compatible hash lines."""
-    hash_lines = [record.raw for record in records if isinstance(record, HashRecord)]
-    if not hash_lines:
+    """Format hash and LSA machine-account records as JtR-compatible hash lines."""
+    lines: list[str] = []
+    for record in records:
+        if isinstance(record, HashRecord):
+            lines.append(record.raw)
+        elif isinstance(record, SecretRecord):
+            machine_line = _lsa_machine_hash_line(record)
+            if machine_line is not None:
+                lines.append(machine_line)
+    if not lines:
         return ""
-    return "\n".join(hash_lines) + "\n"
+    return "\n".join(lines) + "\n"
+
+
+def _lsa_machine_hash_line(record: SecretRecord) -> str | None:
+    """Convert an LSA machine-account hash secret into a pwdump/JtR line."""
+    if record.secret_type != "LSA" or not record.secret_name.endswith("$"):  # noqa: S105
+        return None
+    match = _MACHINE_HASH_VALUE_RE.fullmatch(record.secret_value)
+    if match is None:
+        return None
+    return f"{record.secret_name}:0:{match.group('lm')}:{match.group('nt')}:::"
 
 
 def _format_json(records: Sequence[Record]) -> str:

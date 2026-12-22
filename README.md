@@ -48,7 +48,7 @@ Missing files only disable the affected extraction for that prefix (a warning is
 
 ## Output formats
 
-- `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`). LSA secrets are not included in this format.
+- `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`). LSA machine-account hashes are also emitted in pwdump format (`DOMAIN\MACHINE$:0:LMHash:NTHash:::`) with UID `0` as a placeholder because the machine account RID is not part of the LSA secret; other LSA secrets are only included in JSON/CSV.
 - `json`: JSON array of objects with provenance and details. `record_type` is `hash` or `lsa_secret`.
   - Common fields: `record_type`, `source` (archive file name), `hostname`, `volume_id`, `parent_frn`, `snapshot_id`, `prefix`, `is_history`, `history_index`, `raw`.
   - Hash fields: `username`, `rid`, `lm_hash`, `nt_hash`.
@@ -127,4 +127,6 @@ $ cat hashes.txt
 Administrator:500:aad3b435b51404eeaad3b435b51404ee:c66d72021a2d4744409969a581a1705e:::
 Guest:501:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
 DefaultAccount:503:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
+SEVENKINGDOMS\KINGSLANDING$:0:aad3b435b51404eeaad3b435b51404ee:0784bd05732a9c7a24c3f72e78b4933d:::
+SEVENKINGDOMS\KINGSLANDING$:0:aad3b435b51404eeaad3b435b51404ee:c4a97d757c54e0d7f5adbcea1ea2babe:::
 ```

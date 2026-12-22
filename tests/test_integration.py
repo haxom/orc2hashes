@@ -20,6 +20,10 @@ CLI_PATH = REPO_ROOT / "orc2hashes.py"
 ARCHIVE_NAME = "ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z"
 HOSTNAME = "kingslanding.sevenkingdoms.local"
 EXPECTED_HASHES = [HASH_ADMIN, HASH_GUEST, HASH_DEFAULT_ACCOUNT]
+EXPECTED_LSA_HASHES = [
+    "SEVENKINGDOMS\\KINGSLANDING$:0:aad3b435b51404eeaad3b435b51404ee:0784bd05732a9c7a24c3f72e78b4933d:::",
+    "SEVENKINGDOMS\\KINGSLANDING$:0:aad3b435b51404eeaad3b435b51404ee:c4a97d757c54e0d7f5adbcea1ea2babe:::",
+]
 
 
 def run_cli(archive: Path, temp_dir: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -43,7 +47,7 @@ def test_reference_jtr_output(reference_archive: Path, tmp_path: Path) -> None:
     result = run_cli(reference_archive, tmp_path, "-o", str(output))
 
     assert result.returncode == 0, result.stderr
-    assert output.read_text(encoding="utf-8") == "\n".join(EXPECTED_HASHES) + "\n"
+    assert output.read_text(encoding="utf-8") == "\n".join(EXPECTED_HASHES + EXPECTED_LSA_HASHES) + "\n"
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
     assert list(tmp_path.iterdir()) == [output]
 

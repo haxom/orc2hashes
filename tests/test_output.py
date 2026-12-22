@@ -63,6 +63,22 @@ def test_format_jtr_empty() -> None:
     assert format_output([], "jtr") == ""
 
 
+def test_format_jtr_includes_lsa_machine_hash() -> None:
+    """LSA machine-account hashes are emitted in pwdump format with UID 0."""
+    lm_hash = "a" * 32
+    nt_hash = "b" * 32
+    hash_record = make_hash("alice", "1001")
+    machine = make_secret(f"SEVENKINGDOMS\\KINGSLANDING$:{lm_hash}:{nt_hash}:::", "LSA")
+    plain = make_secret("SEVENKINGDOMS\\KINGSLANDING$:plain_password_hex:deadbeef", "LSA")
+    kerberos = make_secret("SEVENKINGDOMS\\KINGSLANDING$:aes256:abcd", "LSA_KERBEROS")
+    wrong_name = make_secret(f"notmachine:{lm_hash}:{nt_hash}:::", "LSA")
+    raw_type = make_secret(f"MACHINE$:{lm_hash}:{nt_hash}:::", "LSA_RAW")
+
+    output = format_output([hash_record, machine, plain, kerberos, wrong_name, raw_type], "jtr")
+
+    assert output == f"{hash_record.raw}\nSEVENKINGDOMS\\KINGSLANDING$:0:{lm_hash}:{nt_hash}:::\n"
+
+
 def test_format_json_structure() -> None:
     """JSON output contains ordered fields, booleans, nulls and UTF-8 text."""
     records: list[Record] = [

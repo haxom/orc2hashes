@@ -137,7 +137,9 @@ def test_cli_lsa_only_archive(
         hive_arcname(PREFIX_A, "SECURITY"): b"security",
     }
     archive = make_orc_archive(hives)
-    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", "Machine:lm:nt:::")]
+    lm_hash = "a" * 32
+    nt_hash = "b" * 32
+    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", f"SERVER$:{lm_hash}:{nt_hash}:::")]
     base = tmp_path / "temp"
     base.mkdir()
     out_json = tmp_path / "secrets.json"
@@ -161,7 +163,7 @@ def test_cli_lsa_only_archive(
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert len(payload) == 1
     assert payload[0]["record_type"] == "lsa_secret"
-    assert payload[0]["secret_name"] == "Machine"
+    assert payload[0]["secret_name"] == "SERVER$"
 
     rc = run_cli(
         monkeypatch,
@@ -175,7 +177,7 @@ def test_cli_lsa_only_archive(
     )
     capsys.readouterr()
     assert rc == 0
-    assert out_jtr.read_text(encoding="utf-8") == ""
+    assert out_jtr.read_text(encoding="utf-8") == f"SERVER$:0:{lm_hash}:{nt_hash}:::\n"
     assert stat.S_IMODE(out_jtr.stat().st_mode) == 0o600
 
 
