@@ -9,7 +9,7 @@ from pathlib import Path
 
 from processor import OrcProcessor
 
-__VERSION__ = "1.0.1"
+__VERSION__ = "1.0.2"
 
 
 def parse_arguments() -> argparse.Namespace:

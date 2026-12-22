@@ -1,6 +1,7 @@
 """Processor for DFIR-Orc archive."""
 
 import logging
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -8,6 +9,32 @@ from pathlib import Path
 import py7zr
 
 from extractor import HashExtractor
+
+HIVE_TYPES = ("SYSTEM", "SAM", "SECURITY")
+
+# Hive filename format: VolumeID_ParentFRN_FRN_<n>_<HIVE_TYPE>_{SNAPSHOTID}.data
+_HIVE_FILENAME_RE = re.compile(
+    r"^(?P<volume_id>[0-9A-Fa-f]+)_(?P<parent_frn>[0-9A-Fa-f]+)_(?P<frn>[0-9A-Fa-f]+)_\d+_"
+    r"(?P<hive_type>SYSTEM|SAM|SECURITY)_(?P<snapshot_id>\{[0-9A-Fa-f-]+\})\.data$",
+)
+
+
+def _parse_hive_filename(path: Path) -> tuple[str, str] | None:
+    """Extract the hive prefix and type from a hive filename.
+
+    Args:
+        path: Path to the hive file
+
+    Returns:
+        A tuple (prefix, hive_type), or None if the filename does not match the expected format
+
+    """
+    match = _HIVE_FILENAME_RE.fullmatch(path.name)
+    if match is None:
+        return None
+
+    prefix = f"{match['volume_id']}_{match['parent_frn']}_{match['snapshot_id']}"
+    return prefix, match["hive_type"]
 
 
 class OrcProcessor:
@@ -31,6 +58,136 @@ class OrcProcessor:
             self._auto_temp = True
 
         self.logger.info("Temporary directory: %s", self.temp_dir)
+
+    def _group_hives(
+        self,
+        files_by_type: tuple[list[Path], list[Path], list[Path]],
+    ) -> dict[str, dict[str, list[Path]]]:
+        """Group hive files by prefix (VolumeID, ParentFRN, SNAPSHOTID) and hive type."""
+        hive_sets: dict[str, dict[str, list[Path]]] = {}
+        for paths in files_by_type:
+            for path in paths:
+                parsed = _parse_hive_filename(path)
+                if parsed is None:
+                    self.logger.warning("Ignoring file with unexpected name: %s", path.name)
+                    continue
+                prefix, hive_type = parsed
+                hive_sets.setdefault(prefix, {ht: [] for ht in HIVE_TYPES})[hive_type].append(path)
+        return hive_sets
+
+    def _validate_prefix(self, prefix: str, hives: dict[str, list[Path]]) -> bool:
+        """Log warnings about a prefix and tell whether it can be processed."""
+        missing_required = [ht for ht in ("SYSTEM", "SAM") if not hives[ht]]
+        if missing_required:
+            self.logger.warning(
+                "Incomplete hive set for prefix %s: missing %s (skipping prefix)",
+                prefix,
+                ", ".join(missing_required),
+            )
+            return False
+        if not hives["SECURITY"]:
+            self.logger.warning(
+                "Hive set for prefix %s has no SECURITY file (LSA secrets unavailable)",
+                prefix,
+            )
+        if len(hives["SYSTEM"]) > 1 or len(hives["SAM"]) > 1:
+            self.logger.warning(
+                "Multiple SYSTEM/SAM files found for prefix %s; processing all combinations",
+                prefix,
+            )
+        return True
+
+    def _extract_pair(
+        self,
+        prefix: str,
+        system_file: Path,
+        sam_file: Path,
+        extractor: HashExtractor,
+        hash_prefixes: dict[str, str],
+        all_hashes: list[str],
+    ) -> bool:
+        """Extract hashes from a SYSTEM/SAM pair and append new unique hashes."""
+        try:
+            hashes = extractor.extract_sam_hashes(
+                sam_file=str(sam_file),
+                system_file=str(system_file),
+            )
+        except Exception:
+            self.logger.exception(
+                "Failed to extract hashes for prefix %s (SYSTEM=%s, SAM=%s)",
+                prefix,
+                system_file.name,
+                sam_file.name,
+            )
+            return False
+
+        new_hashes = 0
+        for hash_line in hashes:
+            if hash_line in hash_prefixes:
+                self.logger.debug(
+                    "Duplicate hash ignored (already extracted from prefix %s) for prefix %s: %s",
+                    hash_prefixes[hash_line],
+                    prefix,
+                    hash_line,
+                )
+                continue
+            hash_prefixes[hash_line] = prefix
+            all_hashes.append(hash_line)
+            new_hashes += 1
+            self.logger.info("Hash from prefix %s: %s", prefix, hash_line)
+
+        self.logger.info(
+            "Prefix %s: %d hash(es) extracted from SYSTEM=%s, SAM=%s",
+            prefix,
+            new_hashes,
+            system_file.name,
+            sam_file.name,
+        )
+        return True
+
+    def _extract_hashes(
+        self,
+        hive_sets: dict[str, dict[str, list[Path]]],
+        extractor: HashExtractor,
+    ) -> list[str]:
+        """Extract hashes from all complete hive sets."""
+        all_hashes: list[str] = []
+        hash_prefixes: dict[str, str] = {}
+        attempted_pairs = 0
+        failed_pairs = 0
+
+        self.logger.info("Extracting hashes from SYSTEM and SAM files...")
+        for prefix in sorted(hive_sets):
+            hives = hive_sets[prefix]
+            if not self._validate_prefix(prefix, hives):
+                continue
+
+            for system_file in hives["SYSTEM"]:
+                for sam_file in hives["SAM"]:
+                    attempted_pairs += 1
+                    extracted = self._extract_pair(
+                        prefix,
+                        system_file,
+                        sam_file,
+                        extractor,
+                        hash_prefixes,
+                        all_hashes,
+                    )
+                    if not extracted:
+                        failed_pairs += 1
+
+        if attempted_pairs > 0 and failed_pairs == attempted_pairs:
+            msg = f"All {attempted_pairs} SYSTEM/SAM extraction(s) failed; no hashes extracted"
+            self.logger.error(msg)
+            raise RuntimeError(msg)
+        if failed_pairs:
+            self.logger.warning(
+                "Extraction completed with %d failed pair(s) out of %d",
+                failed_pairs,
+                attempted_pairs,
+            )
+
+        return all_hashes
 
     def process_archive(
         self,
@@ -66,7 +223,6 @@ class OrcProcessor:
 
         if not getthis_path or not getthis_path.exists():
             self.logger.error("GetThis_Default.7z not found in the archive.")
-            getthis_path = archive_path
             msg = "GetThis_Default.7z not found in the archive."
             raise FileNotFoundError(msg)
 
@@ -82,9 +238,9 @@ class OrcProcessor:
         self.logger.info("Extracted SystemHives to: %s", self.temp_dir)
 
         # List all SYSTEM, SECURITY and SAM files in the extracted directory
-        system_files = list(self.temp_dir.glob("*SystemHives/*SYSTEM*"))
-        sam_files = list(self.temp_dir.glob("SystemHives/*SAM*"))
-        security_files = list(self.temp_dir.glob("*SystemHives/*SECURITY*"))
+        system_files = sorted(self.temp_dir.glob("SystemHives/*SYSTEM*"))
+        sam_files = sorted(self.temp_dir.glob("SystemHives/*SAM*"))
+        security_files = sorted(self.temp_dir.glob("SystemHives/*SECURITY*"))
 
         self.logger.info("Found %d SYSTEM files", len(system_files))
         self.logger.info("Found %d SAM files", len(sam_files))
@@ -97,19 +253,8 @@ class OrcProcessor:
         for sf in security_files:
             self.logger.info("SECURITY file: %s", sf)
 
+        hive_sets = self._group_hives((system_files, sam_files, security_files))
         extractor = HashExtractor()
-        all_hashes = []
-
-        # Extract hashes from SAM and SYSTEM files for each combination found
-        self.logger.info("Extracting hashes from SYSTEM and SAM files...")
-        for system_file in system_files:
-            for sam_file in sam_files:
-                hashes = extractor.extract_sam_hashes(
-                    sam_file=str(sam_file),
-                    system_file=str(system_file),
-                )
-                all_hashes.extend(hashes)
-                self.logger.info("Hashes: %d hash(es) extracted", len(hashes))
 
         # Extractg secrets LSA from SECURITY and SYSTEM files for each combination found
         # self.logger.info("Extracting LSA secrets from SECURITY and SYSTEM files...")
@@ -122,7 +267,7 @@ class OrcProcessor:
         #         all_hashes.extend(hashes)
         #         self.logger.info("Hashes: %d hash(es) extracted", len(hashes))
 
-        return all_hashes
+        return self._extract_hashes(hive_sets, extractor)
 
     def cleanup(self) -> None:
         """Clean up temporary files if auto temp directory was created."""
