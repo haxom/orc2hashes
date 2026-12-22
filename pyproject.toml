@@ -14,8 +14,7 @@ maintainers = [
 ]
 dependencies = [
   "py7zr==1.1.0",
-  "impacket @ git+https://github.com/fortra/impacket",
-
+  "impacket==0.13.1",
 ]
 
 readme = "README.md"
