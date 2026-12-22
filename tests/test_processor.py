@@ -154,24 +154,31 @@ def test_pairs_by_prefix_and_deduplicates(
     assert sam_keys == [PREFIX_A, PREFIX_B]
 
 
-def test_incomplete_prefix_is_skipped_without_fallback(
+def test_prefix_without_sam_extracts_lsa_without_fallback(
     make_orc_archive: Callable[..., Path],
     fake_extractor: FakeExtractorState,
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """An incomplete prefix is skipped and never paired with another prefix."""
+    """A prefix without SAM still extracts LSA secrets and never borrows another SAM."""
     archive = make_orc_archive(make_hives(PREFIX_A, sam=False) | make_hives(PREFIX_B))
     hash_b = hash_line("bob", "1002")
     fake_extractor.sam_hashes[PREFIX_B] = [hash_b]
+    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", "MachineA:value")]
+    fake_extractor.lsa_secrets[PREFIX_B] = [("LSA", "MachineB:value")]
 
     with caplog.at_level(logging.WARNING, logger="orc2hashes"):
         records = run_process(archive, tmp_path)
 
-    assert [record.raw for record in records] == [hash_b]
-    assert records[0].prefix == FULL_PREFIX_B
+    hashes = [record for record in records if isinstance(record, HashRecord)]
+    secrets = [record for record in records if isinstance(record, SecretRecord)]
+    assert [record.raw for record in hashes] == [hash_b]
+    assert hashes[0].prefix == FULL_PREFIX_B
+    assert [record.prefix for record in secrets] == [FULL_PREFIX_A, FULL_PREFIX_B]
+    assert [record.secret_name for record in secrets] == ["MachineA", "MachineB"]
     assert [key for kind, key, _ in fake_extractor.calls if kind == "sam"] == [PREFIX_B]
-    assert "missing SAM" in caplog.text
+    assert [key for kind, key, _ in fake_extractor.calls if kind == "lsa"] == [PREFIX_A, PREFIX_B]
+    assert "has no SAM file (hash extraction unavailable)" in caplog.text
     assert PREFIX_A in caplog.text
 
 
@@ -180,10 +187,10 @@ def test_only_incomplete_prefixes_raise(
     fake_extractor: FakeExtractorState,
     tmp_path: Path,
 ) -> None:
-    """When no complete prefix exists, processing fails explicitly."""
-    archive = make_orc_archive(make_hives(PREFIX_A, sam=False) | make_hives(PREFIX_B, system=False, security=False))
+    """When no usable prefix exists, processing fails explicitly."""
+    archive = make_orc_archive(make_hives(PREFIX_A, sam=False, security=False) | make_hives(PREFIX_B, system=False))
 
-    with pytest.raises(FileNotFoundError, match="No complete SYSTEM/SAM hive set found"):
+    with pytest.raises(FileNotFoundError, match="No complete SYSTEM/SAM or SYSTEM/SECURITY hive set found"):
         run_process(archive, tmp_path)
 
     assert fake_extractor.calls == []
@@ -215,19 +222,66 @@ def test_all_hash_pairs_failing_raises(
     fake_extractor: FakeExtractorState,
     tmp_path: Path,
 ) -> None:
-    """When every SYSTEM/SAM pair fails, an explicit error is raised."""
-    archive = make_orc_archive(make_hives(PREFIX_A) | make_hives(PREFIX_B))
+    """When every hash pair fails and no SECURITY exists, an explicit error is raised."""
+    archive = make_orc_archive(make_hives(PREFIX_A, security=False) | make_hives(PREFIX_B, security=False))
     fake_extractor.sam_errors.update({PREFIX_A, PREFIX_B})
 
     with pytest.raises(RuntimeError, match="All 2 SYSTEM/SAM extraction"):
         run_process(archive, tmp_path)
 
 
-def test_no_system_or_sam_raises(make_orc_archive: Callable[..., Path], tmp_path: Path) -> None:
-    """Missing SYSTEM/SAM hives produce an explicit error."""
-    archive = make_orc_archive({hive_arcname(PREFIX_A, "SECURITY"): b"security"})
+def test_all_hash_pairs_failing_keeps_lsa_results(
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When hashes fail completely but LSA extraction succeeds, secrets are returned."""
+    archive = make_orc_archive(make_hives(PREFIX_A))
+    fake_extractor.sam_errors.add(PREFIX_A)
+    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", "Machine:value")]
 
-    with pytest.raises(FileNotFoundError, match="No SYSTEM and/or SAM hive files found"):
+    with caplog.at_level(logging.WARNING, logger="orc2hashes"):
+        records = run_process(archive, tmp_path)
+
+    secrets = [record for record in records if isinstance(record, SecretRecord)]
+    assert [record.secret_name for record in secrets] == ["Machine"]
+    assert "All 1 SYSTEM/SAM extraction(s) failed in archive" in caplog.text
+    assert "partial results kept" in caplog.text
+
+
+def test_all_extraction_failing_raises(
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+) -> None:
+    """When hash and LSA extraction both fail entirely, processing raises."""
+    archive = make_orc_archive(make_hives(PREFIX_A))
+    fake_extractor.sam_errors.add(PREFIX_A)
+    fake_extractor.lsa_errors.add(PREFIX_A)
+
+    with pytest.raises(RuntimeError, match="All hash and LSA extraction attempts failed"):
+        run_process(archive, tmp_path)
+
+
+def test_no_system_hives_raises(make_orc_archive: Callable[..., Path], tmp_path: Path) -> None:
+    """An archive without SYSTEM hives fails with an explicit error."""
+    archive = make_orc_archive(
+        {
+            hive_arcname(PREFIX_A, "SAM"): b"sam",
+            hive_arcname(PREFIX_A, "SECURITY"): b"security",
+        },
+    )
+
+    with pytest.raises(FileNotFoundError, match="No SYSTEM hive files found"):
+        run_process(archive, tmp_path)
+
+
+def test_no_sam_or_security_raises(make_orc_archive: Callable[..., Path], tmp_path: Path) -> None:
+    """An archive with only SYSTEM hives fails with an explicit error."""
+    archive = make_orc_archive({hive_arcname(PREFIX_A, "SYSTEM"): b"system"})
+
+    with pytest.raises(FileNotFoundError, match="No SAM or SECURITY hive files found"):
         run_process(archive, tmp_path)
 
 
@@ -364,6 +418,39 @@ def test_missing_security_skips_lsa(
     assert [record.raw for record in records] == [expected]
     assert [kind for kind, _, _ in fake_extractor.calls] == ["sam"]
     assert "has no SECURITY file" in caplog.text
+
+
+def test_lsa_only_archive_extracts_secrets(
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An archive with SYSTEM and SECURITY but no SAM extracts LSA secrets only."""
+    archive = make_orc_archive(make_hives(PREFIX_A, sam=False))
+    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", "Machine:value")]
+
+    with caplog.at_level(logging.WARNING, logger="orc2hashes"):
+        records = run_process(archive, tmp_path)
+
+    assert len(records) == 1
+    assert isinstance(records[0], SecretRecord)
+    assert records[0].secret_name == "Machine"
+    assert [kind for kind, _, _ in fake_extractor.calls] == ["lsa"]
+    assert "has no SAM file (hash extraction unavailable)" in caplog.text
+
+
+def test_lsa_only_archive_all_fail_raises(
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+) -> None:
+    """When only LSA extraction is possible and it fails, processing raises."""
+    archive = make_orc_archive(make_hives(PREFIX_A, sam=False))
+    fake_extractor.lsa_errors.add(PREFIX_A)
+
+    with pytest.raises(RuntimeError, match="All 1 SYSTEM/SECURITY extraction"):
+        run_process(archive, tmp_path)
 
 
 def test_malformed_hash_line_is_ignored(

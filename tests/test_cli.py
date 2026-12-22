@@ -124,6 +124,61 @@ def test_cli_json_stdout_is_clean(
     assert "Hash from archive" not in captured.err
 
 
+def test_cli_lsa_only_archive(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+) -> None:
+    """An archive without SAM still outputs LSA secrets in structured formats."""
+    hives = {
+        hive_arcname(PREFIX_A, "SYSTEM"): b"system",
+        hive_arcname(PREFIX_A, "SECURITY"): b"security",
+    }
+    archive = make_orc_archive(hives)
+    fake_extractor.lsa_secrets[PREFIX_A] = [("LSA", "Machine:lm:nt:::")]
+    base = tmp_path / "temp"
+    base.mkdir()
+    out_json = tmp_path / "secrets.json"
+    out_jtr = tmp_path / "hashes.txt"
+
+    rc = run_cli(
+        monkeypatch,
+        "-i",
+        str(archive),
+        "--output-format",
+        "json",
+        "-o",
+        str(out_json),
+        "-d",
+        str(base),
+        "--quiet",
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "has no SAM file (hash extraction unavailable)" in captured.err
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(payload) == 1
+    assert payload[0]["record_type"] == "lsa_secret"
+    assert payload[0]["secret_name"] == "Machine"
+
+    rc = run_cli(
+        monkeypatch,
+        "-i",
+        str(archive),
+        "-o",
+        str(out_jtr),
+        "-d",
+        str(base),
+        "--quiet",
+    )
+    capsys.readouterr()
+    assert rc == 0
+    assert out_jtr.read_text(encoding="utf-8") == ""
+    assert stat.S_IMODE(out_jtr.stat().st_mode) == 0o600
+
+
 def test_cli_multiple_archives_and_directory(
     monkeypatch: pytest.MonkeyPatch,
     make_orc_archive: Callable[..., Path],

@@ -36,6 +36,16 @@ Sample usage:
   orc2hashes.py -i archives_dir/ -o hashes.json --output-format json -v INFO
 ```
 
+## Extraction behavior
+
+Hive files are grouped by prefix (`VolumeID_ParentFRN_SNAPSHOTID`). A prefix needs `SYSTEM` plus at least one of `SAM` or `SECURITY`:
+
+- `SYSTEM` + `SAM` → local hashes;
+- `SYSTEM` + `SECURITY` → LSA secrets;
+- all three → both.
+
+Missing files only disable the affected extraction for that prefix (a warning is logged); there is no fallback to hives from another prefix. Failures are isolated per pair/prefix and partial results are kept; an archive fails only when nothing could be extracted.
+
 ## Output formats
 
 - `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`). LSA secrets are not included in this format.

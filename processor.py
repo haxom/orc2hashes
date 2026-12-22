@@ -179,16 +179,27 @@ class OrcProcessor:
         return hive_sets
 
     def _validate_prefix(self, prefix: str, hives: dict[str, list[Path]]) -> bool:
-        """Log warnings about a prefix and tell whether it can be processed."""
-        missing_required = [ht for ht in ("SYSTEM", "SAM") if not hives[ht]]
-        if missing_required:
+        """Log warnings about a prefix and tell whether anything can be extracted."""
+        if not hives["SYSTEM"]:
             self.logger.warning(
-                "Incomplete hive set in archive %s for prefix %s: missing %s (skipping prefix)",
+                "Incomplete hive set in archive %s for prefix %s: missing SYSTEM (skipping prefix)",
                 self.archive_name,
                 prefix,
-                ", ".join(missing_required),
             )
             return False
+        if not hives["SAM"] and not hives["SECURITY"]:
+            self.logger.warning(
+                "Incomplete hive set in archive %s for prefix %s: missing SAM and SECURITY (skipping prefix)",
+                self.archive_name,
+                prefix,
+            )
+            return False
+        if not hives["SAM"]:
+            self.logger.warning(
+                "Hive set in archive %s for prefix %s has no SAM file (hash extraction unavailable)",
+                self.archive_name,
+                prefix,
+            )
         if not hives["SECURITY"]:
             self.logger.warning(
                 "Hive set in archive %s for prefix %s has no SECURITY file (LSA secrets unavailable)",
@@ -343,41 +354,68 @@ class OrcProcessor:
         )
         return True
 
-    def _check_hash_results(self, attempted_pairs: int, failed_pairs: int) -> None:
-        """Raise or warn depending on hash extraction success."""
-        if attempted_pairs == 0:
-            msg = f"No complete SYSTEM/SAM hive set found in archive {self.archive_name}; no hashes extracted"
-            self.logger.error(msg)
-            raise FileNotFoundError(msg)
-        if failed_pairs == attempted_pairs:
+    def _check_extraction_results(
+        self,
+        attempted_hash: int,
+        failed_hash: int,
+        attempted_lsa: int,
+        failed_lsa: int,
+    ) -> None:
+        """Raise when no extraction succeeded, otherwise log partial failures."""
+        if attempted_hash == 0 and attempted_lsa == 0:
             msg = (
-                f"All {attempted_pairs} SYSTEM/SAM extraction(s) failed in archive {self.archive_name}; "
-                "no hashes extracted"
+                f"No complete SYSTEM/SAM or SYSTEM/SECURITY hive set found in archive {self.archive_name}; "
+                "nothing extracted"
             )
             self.logger.error(msg)
+            raise FileNotFoundError(msg)
+
+        hash_success = attempted_hash > 0 and failed_hash < attempted_hash
+        lsa_success = attempted_lsa > 0 and failed_lsa < attempted_lsa
+        if not hash_success and not lsa_success:
+            if attempted_hash > 0 and attempted_lsa == 0:
+                msg = (
+                    f"All {attempted_hash} SYSTEM/SAM extraction(s) failed in archive {self.archive_name}; "
+                    "no hashes extracted"
+                )
+            elif attempted_lsa > 0 and attempted_hash == 0:
+                msg = (
+                    f"All {attempted_lsa} SYSTEM/SECURITY extraction(s) failed in archive {self.archive_name}; "
+                    "no LSA secrets extracted"
+                )
+            else:
+                msg = (
+                    f"All hash and LSA extraction attempts failed in archive {self.archive_name} "
+                    f"(SYSTEM/SAM={attempted_hash}, SYSTEM/SECURITY={attempted_lsa})"
+                )
+            self.logger.error(msg)
             raise RuntimeError(msg)
-        if failed_pairs:
+
+        if attempted_hash > 0 and failed_hash == attempted_hash:
+            self.logger.error(
+                "All %d SYSTEM/SAM extraction(s) failed in archive %s (partial results kept)",
+                attempted_hash,
+                self.archive_name,
+            )
+        elif failed_hash:
             self.logger.warning(
                 "Archive %s: hash extraction completed with %d failed pair(s) out of %d",
                 self.archive_name,
-                failed_pairs,
-                attempted_pairs,
+                failed_hash,
+                attempted_hash,
             )
-
-    def _log_lsa_results(self, attempted_pairs: int, failed_pairs: int) -> None:
-        """Log LSA secret extraction failures without aborting hash extraction."""
-        if attempted_pairs > 0 and failed_pairs == attempted_pairs:
+        if attempted_lsa > 0 and failed_lsa == attempted_lsa:
             self.logger.error(
                 "All %d LSA secret extraction(s) failed in archive %s",
-                attempted_pairs,
+                attempted_lsa,
                 self.archive_name,
             )
-        elif failed_pairs:
+        elif failed_lsa:
             self.logger.warning(
                 "Archive %s: LSA extraction completed with %d failed pair(s) out of %d",
                 self.archive_name,
-                failed_pairs,
-                attempted_pairs,
+                failed_lsa,
+                attempted_lsa,
             )
 
     def _extract_records(
@@ -428,8 +466,12 @@ class OrcProcessor:
                     if not extracted:
                         failed_lsa_pairs += 1
 
-        self._check_hash_results(attempted_hash_pairs, failed_hash_pairs)
-        self._log_lsa_results(attempted_lsa_pairs, failed_lsa_pairs)
+        self._check_extraction_results(
+            attempted_hash_pairs,
+            failed_hash_pairs,
+            attempted_lsa_pairs,
+            failed_lsa_pairs,
+        )
 
         return [*all_hashes, *all_secrets]
 
@@ -507,10 +549,18 @@ class OrcProcessor:
         self.logger.info("Found %d SAM files", len(sam_files))
         self.logger.info("Found %d SECURITY files", len(security_files))
 
-        if not system_files or not sam_files:
+        if not system_files:
             msg = (
-                f"No SYSTEM and/or SAM hive files found in SystemHives of archive {self.archive_name} "
-                f"(SYSTEM={len(system_files)}, SAM={len(sam_files)})"
+                f"No SYSTEM hive files found in SystemHives of archive {self.archive_name} "
+                f"(SYSTEM=0, SAM={len(sam_files)}, SECURITY={len(security_files)})"
+            )
+            self.logger.error(msg)
+            raise FileNotFoundError(msg)
+
+        if not sam_files and not security_files:
+            msg = (
+                f"No SAM or SECURITY hive files found in SystemHives of archive {self.archive_name} "
+                f"(SYSTEM={len(system_files)}, SAM=0, SECURITY=0)"
             )
             self.logger.error(msg)
             raise FileNotFoundError(msg)
