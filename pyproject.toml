@@ -62,7 +62,7 @@ classifiers = [
 dynamic = ["version"]
 
 [project.scripts]
-orc2hashes = "orc2hashes:main"
+orc2hashes = "orc2hashes.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/haxom/orc2hashes"
@@ -84,12 +84,14 @@ tox = [
 ]
 
 [tool.setuptools]
-include-package-data = true
 license-files = ["LICENSE"]
-py-modules = ["extractor", "orc2hashes", "output", "processor", "records"]
+packages = ["orc2hashes"]
+
+[tool.setuptools.package-data]
+orc2hashes = ["py.typed"]
 
 [tool.setuptools.dynamic]
-version = {attr = "orc2hashes.__VERSION__"}
+version = {attr = "orc2hashes.__version__"}
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -191,7 +193,7 @@ warn_unused_configs = true
 
 # Ignore missing types
 [[tool.mypy.overrides]]
-module = ["py7zr", "impacket.examples.secretsdump", "setuptools", "setuptools.command.build_py"]
+module = ["py7zr", "impacket.examples.secretsdump"]
 ignore_missing_imports = true
 
 # ----------------------------------------------------------------------

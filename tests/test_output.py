@@ -9,8 +9,8 @@ import json
 
 import pytest
 
-from output import format_output
-from records import RECORD_FIELDS, HashRecord, Record, SecretRecord
+from orc2hashes.output import format_output
+from orc2hashes.records import RECORD_FIELDS, HashRecord, Record, SecretRecord
 from tests.helpers import PREFIX_A, ZERO_SNAPSHOT, hash_line
 
 FULL_PREFIX = f"{PREFIX_A}_{ZERO_SNAPSHOT}"

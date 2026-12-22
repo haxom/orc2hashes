@@ -13,8 +13,8 @@ from pathlib import Path
 
 import py7zr
 
-from extractor import HashExtractor
-from records import HashRecord, Record, SecretRecord
+from .extractor import HashExtractor
+from .records import HashRecord, Record, SecretRecord
 
 HIVE_TYPES = ("SYSTEM", "SAM", "SECURITY")
 DEFAULT_MAX_UNPACKED_SIZE = 4 * 1024**3

@@ -12,7 +12,7 @@ from pathlib import Path
 import py7zr
 import pytest
 
-from extractor import HashExtractor
+from orc2hashes.extractor import HashExtractor
 from tests.helpers import FakeExtractorState, hash_key_from_path
 
 DEFAULT_REFERENCE_ARCHIVE = (

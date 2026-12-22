@@ -5,7 +5,7 @@
 
 import pytest
 
-from records import RECORD_FIELDS, HashRecord, SecretRecord
+from orc2hashes.records import RECORD_FIELDS, HashRecord, SecretRecord
 from tests.helpers import PREFIX_A, ZERO_SNAPSHOT, hash_line
 
 FULL_PREFIX = f"{PREFIX_A}_{ZERO_SNAPSHOT}"

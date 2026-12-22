@@ -9,7 +9,7 @@ import json
 import re
 from collections.abc import Sequence
 
-from records import RECORD_FIELDS, HashRecord, Record, SecretRecord
+from .records import RECORD_FIELDS, HashRecord, Record, SecretRecord
 
 OUTPUT_FORMATS = ("jtr", "json", "csv")
 _MACHINE_HASH_VALUE_RE = re.compile(r"^(?P<lm>[0-9a-fA-F]{32}):(?P<nt>[0-9a-fA-F]{32}):::$")

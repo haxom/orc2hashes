@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from orc2hashes import __VERSION__, main
+from orc2hashes import __version__
+from orc2hashes.cli import main
 from tests.helpers import (
     PREFIX_A,
     FakeExtractorState,
@@ -29,7 +30,7 @@ SAMPLE_HASH_B = hash_line("bob", "1002", nt_hash="22" * 16)
 
 def run_cli(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
     """Run orc2hashes.main with the given CLI arguments."""
-    monkeypatch.setattr(sys, "argv", ["orc2hashes.py", *args])
+    monkeypatch.setattr(sys, "argv", ["orc2hashes", *args])
     return main()
 
 
@@ -480,7 +481,7 @@ def test_cli_version_and_help(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Ca
     with pytest.raises(SystemExit) as version_exit:
         run_cli(monkeypatch, "--version")
     assert version_exit.value.code == 0
-    assert __VERSION__ in capsys.readouterr().out
+    assert __version__ in capsys.readouterr().out
 
     with pytest.raises(SystemExit) as help_exit:
         run_cli(monkeypatch, "--help")

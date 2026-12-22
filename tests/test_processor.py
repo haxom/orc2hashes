@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from processor import OrcProcessor, _parse_hive_filename, _resolve_temp_base
-from records import HashRecord, Record, SecretRecord
+from orc2hashes.processor import OrcProcessor, _parse_hive_filename, _resolve_temp_base
+from orc2hashes.records import HashRecord, Record, SecretRecord
 from tests.helpers import PREFIX_A, PREFIX_B, ZERO_SNAPSHOT, FakeExtractorState, hash_line, hive_arcname
 
 FULL_PREFIX_A = f"{PREFIX_A}_{ZERO_SNAPSHOT}"

@@ -4,36 +4,43 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 
 ## Usage
 
+After installation (`pip install .`), run `orc2hashes`. From a checkout, `python3 -m orc2hashes` works as well.
+
 ```
-$ python3 orc2hashes.py --help
-usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [--output-format {jtr,json,csv}]
-                     [-d TEMP_DIR] [--keep-temp] [--max-unpacked-size MIB] [-v VERBOSE]
-                     [--quiet] [--log-file PATH] [--version]
+$ python3 -m orc2hashes --help
+usage: orc2hashes [-h] -i INPUT [INPUT ...] [-o OUTPUT]
+                  [--output-format {jtr,json,csv}] [-d TEMP_DIR] [--keep-temp]
+                  [--max-unpacked-size MIB] [-v VERBOSE] [--quiet]
+                  [--log-file PATH] [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
 options:
   -h, --help            show this help message and exit
   -i INPUT [INPUT ...], --input INPUT [INPUT ...]
-                        DFIR-Orc (.7z) archive(s) or directory containing archives to process
+                        DFIR-Orc (.7z) archive(s) or directory containing
+                        archives to process
   -o OUTPUT, --output OUTPUT
                         Output file for extracted hashes (default: stdout)
   --output-format {jtr,json,csv}
                         Output format (default: jtr)
   -d TEMP_DIR, --temp-dir TEMP_DIR
-                        Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
+                        Base directory for temporary extraction (default:
+                        $TMPDIR if set, else /tmp)
   --keep-temp           Keep the temporary extraction directory
   --max-unpacked-size MIB
-                        Maximum uncompressed size of selected files per archive in MiB (default: 4096)
+                        Maximum uncompressed size of selected files per
+                        archive in MiB (default: 4096)
   -v VERBOSE, --verbose VERBOSE
                         Verbose output (DEBUG, INFO, WARNING, ERROR, CRITICAL)
   --quiet               Only show WARNING and above on the console
-  --log-file PATH       Append log messages to PATH (created with 0600 permissions)
+  --log-file PATH       Append log messages to PATH (created with 0600
+                        permissions)
   --version             show program's version number and exit
 
 Sample usage:
-  orc2hashes.py -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
-  orc2hashes.py -i archives_dir/ -o hashes.json --output-format json -v INFO
+  orc2hashes -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
+  orc2hashes -i archives_dir/ -o hashes.json --output-format json -v INFO
 ```
 
 ## Extraction behavior
@@ -96,7 +103,7 @@ Third-party dependencies:
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuration, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).
 
 ```bash
-$ python3 orc2hashes.py -i ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z -o hashes.txt
+$ python3 -m orc2hashes -i ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z -o hashes.txt
 
 2026-12-22 22:09:32,439 - INFO - Processing of archive: ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z
 2026-12-22 22:09:32,440 - INFO - Temporary directory: /tmp/orc2hashes_2vjb_z4g

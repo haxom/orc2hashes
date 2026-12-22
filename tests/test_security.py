@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from processor import _validate_archive_entry_name, _verify_extracted_file
+from orc2hashes.processor import _validate_archive_entry_name, _verify_extracted_file
 from tests.helpers import PREFIX_A, ZERO_SNAPSHOT
 
 

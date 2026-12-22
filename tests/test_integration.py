@@ -12,11 +12,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from records import RECORD_FIELDS
+from orc2hashes.records import RECORD_FIELDS
 from tests.helpers import HASH_ADMIN, HASH_DEFAULT_ACCOUNT, HASH_GUEST
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CLI_PATH = REPO_ROOT / "orc2hashes.py"
 ARCHIVE_NAME = "ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z"
 HOSTNAME = "kingslanding.sevenkingdoms.local"
 EXPECTED_HASHES = [HASH_ADMIN, HASH_GUEST, HASH_DEFAULT_ACCOUNT]
@@ -27,10 +26,11 @@ EXPECTED_LSA_HASHES = [
 
 
 def run_cli(archive: Path, temp_dir: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run orc2hashes.py against the reference archive."""
+    """Run orc2hashes against the reference archive."""
     command = [
         sys.executable,
-        str(CLI_PATH),
+        "-m",
+        "orc2hashes",
         "-i",
         str(archive),
         "-d",

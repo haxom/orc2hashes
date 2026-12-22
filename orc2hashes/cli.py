@@ -8,11 +8,10 @@ import logging
 import sys
 from pathlib import Path
 
-from output import OUTPUT_FORMATS, format_output
-from processor import OrcProcessor
-from records import HashRecord, Record
-
-__VERSION__ = "1.11.0"
+from . import __version__
+from .output import OUTPUT_FORMATS, format_output
+from .processor import OrcProcessor
+from .records import HashRecord, Record
 
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_LEVELS = {
@@ -56,12 +55,13 @@ def configure_logging(verbose: str, *, quiet: bool = False, log_file: str | None
 def parse_arguments() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
+        prog="orc2hashes",
         description="orc2hashes - Extract Windows password hashes from DFIR-Orc",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Sample usage:
   %(prog)s -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
-  %(prog)s -i archives_dir/ -o hashes.txt -v INFO
+  %(prog)s -i archives_dir/ -o hashes.json --output-format json -v INFO
         """,
     )
 
@@ -124,7 +124,7 @@ Sample usage:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"%(prog)s {__VERSION__}",
+        version=f"%(prog)s {__version__}",
     )
 
     return parser.parse_args()
