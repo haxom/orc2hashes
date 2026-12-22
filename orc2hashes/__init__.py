@@ -3,4 +3,4 @@
 
 """Extract Windows password hashes from DFIR-Orc archives."""
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"

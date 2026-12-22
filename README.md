@@ -7,7 +7,7 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 After installation (`pip install .`), run `orc2hashes`. From a checkout, `python3 -m orc2hashes` works as well.
 
 ```
-$ python3 -m orc2hashes --help
+$ orc2hashes --help
 usage: orc2hashes [-h] -i INPUT [INPUT ...] [-o OUTPUT]
                   [--output-format {jtr,json,csv}] [-d TEMP_DIR] [--keep-temp]
                   [--max-unpacked-size MIB] [-v VERBOSE] [--quiet]
@@ -103,34 +103,7 @@ Third-party dependencies:
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuration, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).
 
 ```bash
-$ python3 -m orc2hashes -i ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z -o hashes.txt
-
-2026-12-22 22:09:32,439 - INFO - Processing of archive: ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z
-2026-12-22 22:09:32,440 - INFO - Temporary directory: /tmp/orc2hashes_2vjb_z4g
-2026-12-22 22:09:32,440 - INFO - Processing archive: ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z
-2026-12-22 22:09:32,440 - INFO - Extracted hostname: kingslanding.sevenkingdoms.local
-2026-12-22 22:09:32,572 - INFO - Extracted GetThis_Default.7z to: /tmp/orc2hashes_2vjb_z4g/GetThis_Default.7z
-2026-12-22 22:09:36,325 - INFO - Extracted SystemHives to: /tmp/orc2hashes_2vjb_z4g
-2026-12-22 22:09:36,326 - INFO - Found 2 SYSTEM files
-2026-12-22 22:09:36,326 - INFO - Found 2 SAM files
-2026-12-22 22:09:36,326 - INFO - Found 2 SECURITY files
-...
-2026-12-22 22:09:36,327 - INFO - Extracting hashes from SYSTEM and SAM files in archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z...
-2026-12-22 22:09:36,327 - INFO - Extracting LSA secrets from SYSTEM and SECURITY files in archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z...
-...
-2026-12-22 22:09:36,441 - INFO - Archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z, prefix 10BA49EBBA49CE42_1000000000D15_{00000000-0000-0000-0000-000000000000}: 3 hash(es) extracted from SYSTEM=..., SAM=...
-...
-2026-12-22 22:09:37,421 - INFO - Archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z, prefix 10BA49EBBA49CE42_1000000000D15_{00000000-0000-0000-0000-000000000000}: 15 LSA secret(s) extracted from SYSTEM=..., SECURITY=...
-...
-2026-12-22 22:09:37,525 - INFO - Archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z, prefix 10BA49EBBA49CE42_1000000000D17_{00000000-0000-0000-0000-000000000000}: 0 hash(es) extracted from SYSTEM=..., SAM=...
-...
-2026-12-22 22:09:38,509 - INFO - Archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z, prefix 10BA49EBBA49CE42_1000000000D17_{00000000-0000-0000-0000-000000000000}: 0 LSA secret(s) extracted from SYSTEM=..., SECURITY=...
-2026-12-22 22:09:38,532 - INFO - Cleanup completed
-2026-12-22 22:09:38,532 - INFO - Archive ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z: 3 hash(es) and 15 LSA secret(s) extracted
-2026-12-22 22:09:38,532 - INFO - Total: 3 hash(es) and 15 LSA secret(s) extracted
-2026-12-22 22:09:38,533 - INFO - Hashes written to: hashes.txt
-
-$ cat hashes.txt
+$ orc2hashes -i ORC_DomainController_kingslanding.sevenkingdoms.local_General.7z --quiet
 Administrator:500:aad3b435b51404eeaad3b435b51404ee:c66d72021a2d4744409969a581a1705e:::
 Guest:501:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
 DefaultAccount:503:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::
