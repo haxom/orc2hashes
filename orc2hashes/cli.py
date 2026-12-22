@@ -5,8 +5,11 @@
 
 import argparse
 import logging
+import os
 import sys
+from io import TextIOWrapper
 from pathlib import Path
+from typing import cast
 
 from . import __version__
 from .output import OUTPUT_FORMATS, format_output
@@ -21,6 +24,29 @@ LOG_LEVELS = {
     "ERROR": logging.ERROR,
     "CRITICAL": logging.CRITICAL,
 }
+
+
+def _open_secure_file(path: Path, *, mode: str) -> TextIOWrapper:
+    """Open a file securely with 0600 permissions, refusing symlinks."""
+    if path.is_symlink():
+        msg = f"Refusing to open symlink: {path}"
+        raise ValueError(msg)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if mode == "w" else os.O_APPEND)
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except OSError as e:
+        msg = f"Cannot open file: {path} ({e})"
+        raise ValueError(msg) from e
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(descriptor, 0o600)
+    except OSError as e:
+        os.close(descriptor)
+        msg = f"Cannot set permissions on file: {path} ({e})"
+        raise ValueError(msg) from e
+    return cast("TextIOWrapper", os.fdopen(descriptor, mode, encoding="utf-8"))
 
 
 def configure_logging(verbose: str, *, quiet: bool = False, log_file: str | None = None) -> None:
@@ -40,9 +66,10 @@ def configure_logging(verbose: str, *, quiet: bool = False, log_file: str | None
         log_path = Path(log_file)
         try:
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            file_handler = logging.FileHandler(log_path, mode="a", encoding="utf-8")
-            log_path.chmod(0o600)
-        except OSError as e:
+            stream = _open_secure_file(log_path, mode="a")
+            file_handler = logging.FileHandler(log_path, mode="a", encoding="utf-8", delay=True)
+            file_handler.stream = stream
+        except (OSError, ValueError) as e:
             msg = f"Cannot open log file: {log_path} ({e})"
             raise ValueError(msg) from e
         file_handler.setLevel(level)
@@ -87,7 +114,7 @@ Sample usage:
         "--temp-dir",
         type=str,
         default=None,
-        help="Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)",
+        help="Base directory for temporary extraction (default: $TMPDIR, then /tmp, then $TEMP)",
     )
     parser.add_argument(
         "--keep-temp",
@@ -130,12 +157,18 @@ Sample usage:
     return parser.parse_args()
 
 
-def resolve_archives(args: argparse.Namespace) -> list[Path]:
-    """Resolve and validate input archives."""
+def validate_arguments(args: argparse.Namespace) -> None:
+    """Validate CLI options before configuring logging."""
+    if args.verbose.upper() not in LOG_LEVELS:
+        msg = f"Invalid verbosity level: {args.verbose}. Choose from DEBUG, INFO, WARNING, ERROR, CRITICAL."
+        raise ValueError(msg)
     if args.max_unpacked_size <= 0:
         msg = "The --max-unpacked-size value must be a positive integer (MiB)."
         raise ValueError(msg)
 
+
+def resolve_archives(args: argparse.Namespace) -> list[Path]:
+    """Resolve and validate input archives."""
     archives: list[Path] = []
     seen: set[Path] = set()
     for raw_input in args.input:
@@ -203,9 +236,12 @@ def write_output(
     if output:
         output_path = Path(output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(content, encoding="utf-8")
-        if output_path.is_file():
-            output_path.chmod(0o600)
+        try:
+            with _open_secure_file(output_path, mode="w") as stream:
+                stream.write(content)
+        except (OSError, ValueError) as e:
+            msg = f"Cannot write output file: {output_path} ({e})"
+            raise ValueError(msg) from e
         logger.info("Hashes written to: %s", output)
     else:
         sys.stdout.write(content)
@@ -268,9 +304,11 @@ def process_archives(archives: list[Path], args: argparse.Namespace, logger: log
 def main() -> int:
     """Manage the overall flow of the program."""
     logger = logging.getLogger("orc2hashes")
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, force=True)
 
     try:
         args = parse_arguments()
+        validate_arguments(args)
         configure_logging(args.verbose, quiet=args.quiet, log_file=args.log_file)
         archives = resolve_archives(args)
         return process_archives(archives, args, logger)

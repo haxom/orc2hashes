@@ -1,3 +1,4 @@
+-r requirements.txt
 tox>=4.34.1
 mypy>=1.19.1
 black>=26.1.0

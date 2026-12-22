@@ -19,45 +19,24 @@ dependencies = [
 
 readme = "README.md"
 requires-python = ">=3.12"
-keywords = ["python"]
+keywords = ["dfir", "dfir-orc", "windows", "forensics", "password-hashes"]
 license = "GPL-3.0-or-later"
 
 # See https://pypi.org/classifiers/
 classifiers = [
-
-  #"Development Status :: 1 - Planning",
-  #"Development Status :: 2 - Pre-Alpha",
-  #"Development Status :: 3 - Alpha",
   "Development Status :: 4 - Beta",
-  #"Development Status :: 5 - Production/Stable",
-  #"Development Status :: 6 - Mature",
-  #"Development Status :: 7 - Inactive",
-
-  # Default usage
   "Environment :: Console",
-
-  # Framework used
-  "Framework :: tox",
-
-  # Indicate who your project is intended for
+  "Framework :: Tox",
   "Intended Audience :: Developers",
   "Intended Audience :: Pentesters",
   "Intended Audience :: System Administrators",
-
-  # Target OS
   "Operating System :: OS Independent",
-
-  # Version available for this project
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3 :: Only",
-
-  # What is the language used in the project
   "Natural Language :: English",
-
-  # The project is typed
-  "Typing :: Typed"
+  "Typing :: Typed",
 ]
 dynamic = ["version"]
 
@@ -164,7 +143,7 @@ enable_error_code = ["ignore-without-code", "truthy-bool", "redundant-expr"]
 
 # Disallow dynamic typing
 disallow_any_unimported = false
-disallow_any_expr = false  # All attribut of argparse.Namespace are Any
+disallow_any_expr = false  # All attributes of argparse.Namespace are Any
 disallow_any_decorated = false  # Too many package doesn't have typed decorator
 disallow_any_generics = true
 disallow_subclassing_any = true
@@ -248,7 +227,7 @@ mccabe.max-complexity = 12
 "docs/conf.py" = ["E402", "INP001", "A001", "PTH100"]
 # S101 Use of `assert` detected
 # S603 `subprocess` call: check for execution of untrusted input
-"tests/*.py" = ["S101", "S603", "SLF001", "D103", "PLR2004", "S105", "S106", "S107"]
+"tests/*.py" = ["S101", "S603", "SLF001", "D103", "PLR2004", "S105", "S106", "S107", "FBT001"]
 # Q003 [*] Change outer quotes to avoid escaping inner quotes
 # E501 Line too long
 "*/info.py" = ["Q003", "E501"]
@@ -261,9 +240,6 @@ mccabe.max-complexity = 12
 # https://pylint.pycqa.org/en/latest/index.html
 # ----------------------------------------------------------------------
 
-# We dont use pylint, so we disabled it
-[tool.pylint.main]
-ignore-patterns = ["*"]
-
+# We don't use pylint; see ruff's pydocstyle/pep8-naming rules instead.
 [tool.ruff.lint.pylint]
 max-args = 7

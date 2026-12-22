@@ -26,7 +26,7 @@ options:
                         Output format (default: jtr)
   -d TEMP_DIR, --temp-dir TEMP_DIR
                         Base directory for temporary extraction (default:
-                        $TMPDIR if set, else /tmp)
+                        $TMPDIR, then /tmp, then $TEMP)
   --keep-temp           Keep the temporary extraction directory
   --max-unpacked-size MIB
                         Maximum uncompressed size of selected files per
@@ -62,7 +62,7 @@ Missing files only disable the affected extraction for that prefix (a warning is
   - LSA secret fields: `secret_type` (`LSA`, `LSA_RAW`, `LSA_KERBEROS`, `LSA_HASHED`), `secret_name`, `secret_value`.
 - `csv`: same fields as `json` with a header row.
 
-History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line. History LSA secrets are kept as well and flagged with `is_history` when their name carries a `_history` suffix.
+History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line. History LSA secrets are kept as well and flagged with `is_history` when their name carries a `_history` suffix. For LSA machine-account secrets, impacket reports the same name for current and history entries, so both appear with `is_history: false`; in JtR output both hashes are emitted under the same login (JtR accepts multiple hashes for one login).
 
 ## Logging
 
@@ -85,10 +85,11 @@ copy.
 
 ## Security
 
-- Archive entry names are validated before extraction: absolute paths, drive paths, NUL bytes and `..` components are rejected.
-- Symlink, junction and socket entries are refused; extracted files used by the tool are verified to be regular files inside the temporary directory.
-- `--max-unpacked-size` limits the total uncompressed size of selected files per archive (in MiB, default `4096`).
-- Output files written with `-o` are restricted to permissions `0600`.
+- Archive entry names are validated before extraction for selected entries: absolute paths, drive paths, NUL bytes and `..` components are rejected.
+- Symlink, junction and socket entries are refused; extracted files and the `SystemHives` directory are verified to be regular entries inside the temporary directory.
+- `--max-unpacked-size` limits the total uncompressed size of selected files at each archive extraction stage (outer `GetThis_Default.7z` then `SystemHives`, in MiB, default `4096`).
+- Output files written with `-o` and log files written with `--log-file` refuse symlinks and are restricted to permissions `0600` (POSIX).
+- The temporary base directory precedence is `-d`/`--temp-dir`, `$TMPDIR`, `/tmp` if it exists as a directory, `$TEMP`, then the system temporary directory.
 
 ## License
 

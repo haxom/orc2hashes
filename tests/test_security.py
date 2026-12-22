@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from orc2hashes.processor import _validate_archive_entry_name, _verify_extracted_file
+from orc2hashes.processor import (
+    _validate_archive_entry_name,
+    _verify_extracted_directory,
+    _verify_extracted_file,
+)
 from tests.helpers import PREFIX_A, ZERO_SNAPSHOT
 
 
@@ -90,3 +94,49 @@ def test_verify_extracted_file_rejects_symlink(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Refusing symlink"):
         _verify_extracted_file(link, base)
+
+
+def test_verify_extracted_directory_accepts_directory(tmp_path: Path) -> None:
+    """A regular extracted directory inside the base directory is accepted."""
+    base = tmp_path / "base"
+    extracted = base / "SystemHives"
+    extracted.mkdir(parents=True)
+
+    assert _verify_extracted_directory(extracted, base) == extracted.resolve()
+
+
+def test_verify_extracted_directory_rejects_file(tmp_path: Path) -> None:
+    """A file is not accepted as the SystemHives directory."""
+    base = tmp_path / "base"
+    base.mkdir()
+    extracted = base / "SystemHives"
+    extracted.write_bytes(b"data")
+
+    with pytest.raises(ValueError, match="not a directory"):
+        _verify_extracted_directory(extracted, base)
+
+
+def test_verify_extracted_directory_rejects_outside_directory(tmp_path: Path) -> None:
+    """Directories outside the base directory are rejected."""
+    base = tmp_path / "base"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    with pytest.raises(ValueError, match="outside the temporary directory"):
+        _verify_extracted_directory(outside, base)
+
+
+def test_verify_extracted_directory_rejects_symlink(tmp_path: Path) -> None:
+    """Symlinks are rejected even when they point to a directory inside the base."""
+    if not hasattr(os, "symlink"):
+        pytest.skip("symlinks are not supported on this platform")
+    base = tmp_path / "base"
+    base.mkdir()
+    target = base / "target"
+    target.mkdir()
+    link = base / "SystemHives"
+    link.symlink_to(target)
+
+    with pytest.raises(ValueError, match="Refusing symlink"):
+        _verify_extracted_directory(link, base)

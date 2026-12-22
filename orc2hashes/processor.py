@@ -94,28 +94,37 @@ def _verify_extracted_file(path: Path, base_dir: Path) -> Path:
     return resolved
 
 
-def _resolve_temp_base(temp_dir: str | None) -> Path:
-    """Resolve and validate the base directory for temporary extraction.
+def _verify_extracted_directory(path: Path, base_dir: Path) -> Path:
+    """Ensure an extracted directory is contained in base_dir and not a symlink."""
+    if path.is_symlink():
+        msg = f"Refusing symlink extracted from archive: {path}"
+        raise ValueError(msg)
+    resolved = path.resolve()
+    if not resolved.is_relative_to(base_dir.resolve()) or not resolved.is_dir():
+        msg = f"Extracted path is outside the temporary directory or not a directory: {path}"
+        raise ValueError(msg)
+    return resolved
 
-    Args:
-        temp_dir: Base directory from --temp-dir, or None
 
-    Returns:
-        Existing base directory path
+def _is_getthis_entry(name: str) -> bool:
+    """Return True if an archive entry is GetThis_Default.7z."""
+    return name.replace("\\", "/").rsplit("/", 1)[-1] == "GetThis_Default.7z"
 
-    """
-    base_dir: Path
-    source: str | None
-    if temp_dir:
-        base_dir = Path(temp_dir)
-        source = "--temp-dir"
-    elif os.environ.get("TMPDIR"):
-        base_dir = Path(os.environ["TMPDIR"])
-        source = "TMPDIR"
-    else:
-        base_dir = Path("/tmp")  # noqa: S108
-        source = None
 
+def _is_systemhives_entry(name: str) -> bool:
+    """Return True if an archive entry belongs to the SystemHives directory."""
+    normalized = name.replace("\\", "/")
+    return normalized == "SystemHives" or normalized.startswith("SystemHives/")
+
+
+def _posix_tmp_dir() -> Path | None:
+    """Return /tmp when it exists as a directory."""
+    candidate = Path("/tmp")  # noqa: S108
+    return candidate if candidate.is_dir() else None
+
+
+def _check_temp_base(base_dir: Path, source: str | None) -> Path:
+    """Validate an explicitly selected temporary base directory."""
     if not base_dir.exists():
         msg = f"The temporary directory does not exist: {base_dir}"
         if source:
@@ -127,6 +136,32 @@ def _resolve_temp_base(temp_dir: str | None) -> Path:
             msg += f" (from {source})"
         raise ValueError(msg)
     return base_dir
+
+
+def _resolve_temp_base(temp_dir: str | None) -> Path:
+    """Resolve and validate the base directory for temporary extraction.
+
+    Precedence: --temp-dir, $TMPDIR, /tmp (if a directory), $TEMP, system temp.
+
+    Args:
+        temp_dir: Base directory from --temp-dir, or None
+
+    Returns:
+        Existing base directory path
+
+    """
+    if temp_dir:
+        return _check_temp_base(Path(temp_dir), "--temp-dir")
+    tmpdir_env = os.environ.get("TMPDIR")
+    if tmpdir_env:
+        return _check_temp_base(Path(tmpdir_env), "TMPDIR")
+    posix_tmp = _posix_tmp_dir()
+    if posix_tmp is not None:
+        return posix_tmp
+    temp_env = os.environ.get("TEMP")
+    if temp_env:
+        return _check_temp_base(Path(temp_env), "TEMP")
+    return _check_temp_base(Path(tempfile.gettempdir()), None)
 
 
 class OrcProcessor:
@@ -472,6 +507,11 @@ class OrcProcessor:
             attempted_lsa_pairs,
             failed_lsa_pairs,
         )
+        if not all_hashes and not all_secrets:
+            self.logger.warning(
+                "Archive %s: no hashes or LSA secrets were extracted",
+                self.archive_name,
+            )
 
         return [*all_hashes, *all_secrets]
 
@@ -503,7 +543,7 @@ class OrcProcessor:
         with py7zr.SevenZipFile(archive_path, mode="r") as archive:
             getthis_targets = _select_safe_targets(
                 archive,
-                lambda name: name.endswith("GetThis_Default.7z"),
+                _is_getthis_entry,
                 self.max_unpacked_size,
             )
             if getthis_targets:
@@ -521,7 +561,7 @@ class OrcProcessor:
         with py7zr.SevenZipFile(getthis_path, mode="r") as archive:
             files_to_extract = _select_safe_targets(
                 archive,
-                lambda name: name.startswith("SystemHives"),
+                _is_systemhives_entry,
                 self.max_unpacked_size,
             )
             if files_to_extract:
@@ -534,9 +574,8 @@ class OrcProcessor:
 
         # List all SYSTEM, SECURITY and SAM files in the extracted directory
         systemhives_dir = self.temp_dir / "SystemHives"
-        if systemhives_dir.is_symlink():
-            msg = f"Refusing symlink SystemHives directory in archive {self.archive_name}"
-            raise ValueError(msg)
+        if systemhives_dir.exists() or systemhives_dir.is_symlink():
+            systemhives_dir = _verify_extracted_directory(systemhives_dir, self.temp_dir)
         system_files = [
             _verify_extracted_file(path, self.temp_dir) for path in sorted(systemhives_dir.glob("*SYSTEM*"))
         ]

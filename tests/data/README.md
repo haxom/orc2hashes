@@ -3,7 +3,7 @@
 The integration tests use a small, shareable DFIR-Orc archive collected from a
 disposable lab domain with dummy accounts.
 
-It is **not committed** to Git (30 MiB binary). Download it manually and place
+It is **not committed** to Git (~31 MiB binary, 32,480,967 bytes). Download it manually and place
 it in this directory:
 
 - Link: https://drive.proton.me/urls/TR54BZZ88R#qG0j2wHqYajm

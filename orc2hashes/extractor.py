@@ -3,8 +3,6 @@
 
 """Extractor de hashes Windows avec impacket."""
 
-import logging
-
 from impacket.examples.secretsdump import (
     LocalOperations,
     LSASecrets,
@@ -21,10 +19,6 @@ LSA_SECRET_TYPE_NAMES: dict[object, str] = {
 
 class HashExtractor:
     """Class to extract Windows hashes using impacket."""
-
-    def __init__(self) -> None:
-        """Initialize the hash extractor."""
-        self.logger = logging.getLogger("orc2hashes")
 
     def extract_sam_hashes(
         self,
@@ -47,24 +41,19 @@ class HashExtractor:
             """Collect a hash line produced by impacket."""
             hashes.append(hash_line)
 
-        try:
-            # Initialize local operations to get the boot key
-            local_operations = LocalOperations(system_file)
-            bootkey = local_operations.getBootKey()
+        # Initialize local operations to get the boot key
+        local_operations = LocalOperations(system_file)
+        bootkey = local_operations.getBootKey()
 
-            # Extract SAM hashes
-            sam_hashes = SAMHashes(
-                sam_file,
-                bootkey,
-                isRemote=False,
-                history=True,
-                perSecretCallback=collect_hash,
-            )
-            sam_hashes.dump()
-
-        except Exception as e:
-            self.logger.critical("Error extracting SAM hashes: %s", e)
-            raise
+        # Extract SAM hashes
+        sam_hashes = SAMHashes(
+            sam_file,
+            bootkey,
+            isRemote=False,
+            history=True,
+            perSecretCallback=collect_hash,
+        )
+        sam_hashes.dump()
 
         return hashes
 
@@ -91,23 +80,18 @@ class HashExtractor:
                 type_name = LSA_SECRET_TYPE_NAMES.get(secret_type, str(secret_type))
                 secrets.append((type_name, secret))
 
-        try:
-            # Initialize local operations to get the boot key
-            local_operations = LocalOperations(system_file)
-            bootkey = local_operations.getBootKey()
+        # Initialize local operations to get the boot key
+        local_operations = LocalOperations(system_file)
+        bootkey = local_operations.getBootKey()
 
-            # Extract LSA secrets
-            lsa_secrets = LSASecrets(
-                security_file,
-                bootkey,
-                isRemote=False,
-                history=True,
-                perSecretCallback=collect_secret,
-            )
-            lsa_secrets.dumpSecrets()
-
-        except Exception as e:
-            self.logger.critical("Error extracting LSA secrets: %s", e)
-            raise
+        # Extract LSA secrets
+        lsa_secrets = LSASecrets(
+            security_file,
+            bootkey,
+            isRemote=False,
+            history=True,
+            perSecretCallback=collect_secret,
+        )
+        lsa_secrets.dumpSecrets()
 
         return secrets

@@ -10,7 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from orc2hashes.processor import OrcProcessor, _parse_hive_filename, _resolve_temp_base
+import orc2hashes.processor as processor_module
+from orc2hashes.processor import (
+    OrcProcessor,
+    _is_getthis_entry,
+    _is_systemhives_entry,
+    _parse_hive_filename,
+    _resolve_temp_base,
+)
 from orc2hashes.records import HashRecord, Record, SecretRecord
 from tests.helpers import PREFIX_A, PREFIX_B, ZERO_SNAPSHOT, FakeExtractorState, hash_line, hive_arcname
 
@@ -58,6 +65,32 @@ def test_resolve_temp_base_priority(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.delenv("TMPDIR", raising=False)
     assert _resolve_temp_base(None) == Path("/tmp")  # noqa: S108
+
+
+def test_resolve_temp_base_fallbacks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without /tmp, fall back to TEMP then the system temp directory."""
+    temp_dir = tmp_path / "temp"
+    temp_dir.mkdir()
+    missing = tmp_path / "missing"
+    file_path = tmp_path / "file.txt"
+    file_path.write_text("x", encoding="utf-8")
+    monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setattr(processor_module, "_posix_tmp_dir", lambda: None)
+
+    monkeypatch.setenv("TEMP", str(temp_dir))
+    assert _resolve_temp_base(None) == temp_dir
+
+    monkeypatch.setenv("TEMP", str(missing))
+    with pytest.raises(FileNotFoundError, match="TEMP"):
+        _resolve_temp_base(None)
+
+    monkeypatch.setenv("TEMP", str(file_path))
+    with pytest.raises(ValueError, match="TEMP"):
+        _resolve_temp_base(None)
+
+    monkeypatch.delenv("TEMP", raising=False)
+    monkeypatch.setattr(processor_module.tempfile, "gettempdir", lambda: str(temp_dir))
+    assert _resolve_temp_base(None) == temp_dir
 
 
 def test_resolve_temp_base_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -127,6 +160,37 @@ def test_parse_hive_filename_valid(name: str, expected_type: str) -> None:
 def test_parse_hive_filename_invalid(name: str) -> None:
     """Invalid hive filenames are rejected."""
     assert _parse_hive_filename(Path(name)) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("GetThis_Default.7z", True),
+        ("folder/GetThis_Default.7z", True),
+        ("folder\\GetThis_Default.7z", True),
+        ("NotGetThis_Default.7z", False),
+        ("GetThis_Default.7z.bak", False),
+    ],
+)
+def test_is_getthis_entry(name: str, expected: bool) -> None:
+    """GetThis_Default.7z matching is restricted to the exact basename."""
+    assert _is_getthis_entry(name) is expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("SystemHives", True),
+        ("SystemHives/", True),
+        ("SystemHives/file.data", True),
+        ("SystemHives\\file.data", True),
+        ("SystemHives_backup/file.data", False),
+        ("other/SystemHives/file.data", False),
+    ],
+)
+def test_is_systemhives_entry(name: str, expected: bool) -> None:
+    """Only entries under the SystemHives directory are selected."""
+    assert _is_systemhives_entry(name) is expected
 
 
 def test_pairs_by_prefix_and_deduplicates(
@@ -451,6 +515,24 @@ def test_lsa_only_archive_all_fail_raises(
 
     with pytest.raises(RuntimeError, match="All 1 SYSTEM/SECURITY extraction"):
         run_process(archive, tmp_path)
+
+
+def test_no_records_logs_warning(
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Successful extraction yielding no records logs a warning."""
+    archive = make_orc_archive(make_hives(PREFIX_A))
+    fake_extractor.sam_hashes[PREFIX_A] = []
+    fake_extractor.lsa_secrets[PREFIX_A] = []
+
+    with caplog.at_level(logging.WARNING, logger="orc2hashes"):
+        records = run_process(archive, tmp_path)
+
+    assert records == []
+    assert "no hashes or LSA secrets were extracted" in caplog.text
 
 
 def test_malformed_hash_line_is_ignored(

@@ -476,6 +476,54 @@ def test_cli_single_bad_archive_and_size_limit(
     assert "exceed max uncompressed size" in captured.err
 
 
+def test_cli_rejects_symlink_output_and_log_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_orc_archive: Callable[..., Path],
+    fake_extractor: FakeExtractorState,
+    tmp_path: Path,
+) -> None:
+    """Symlinks are refused for both -o output and --log-file targets."""
+    if not hasattr(os, "symlink"):
+        pytest.skip("symlinks are not supported on this platform")
+    archive = make_orc_archive(sample_hives())
+    fake_extractor.sam_hashes[PREFIX_A] = [SAMPLE_HASH_A]
+    base = tmp_path / "temp"
+    base.mkdir()
+
+    target = tmp_path / "target.txt"
+    target.write_text("safe", encoding="utf-8")
+    output_link = tmp_path / "out.txt"
+    output_link.symlink_to(target)
+    rc = run_cli(monkeypatch, "-i", str(archive), "-o", str(output_link), "-d", str(base))
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert target.read_text(encoding="utf-8") == "safe"
+    assert "symlink" in captured.err
+
+    log_target = tmp_path / "log_target.txt"
+    log_target.write_text("safe", encoding="utf-8")
+    log_link = tmp_path / "run.log"
+    log_link.symlink_to(log_target)
+    output_path = tmp_path / "out2.txt"
+    rc = run_cli(
+        monkeypatch,
+        "-i",
+        str(archive),
+        "-o",
+        str(output_path),
+        "-d",
+        str(base),
+        "--log-file",
+        str(log_link),
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert log_target.read_text(encoding="utf-8") == "safe"
+    assert "symlink" in captured.err
+    assert not output_path.exists()
+
+
 def test_cli_version_and_help(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """--version and --help exit successfully with expected output."""
     with pytest.raises(SystemExit) as version_exit:
