@@ -33,11 +33,14 @@ Sample usage:
 
 ## Output formats
 
-- `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`).
-- `json`: JSON array of objects with provenance and hash details: `source` (archive file name), `hostname`, `volume_id`, `parent_frn`, `snapshot_id`, `prefix`, `username`, `rid`, `lm_hash`, `nt_hash`, `is_history`, `history_index`, `raw`.
+- `jtr` (default): one JtR-compatible hash line per extracted hash (`Username:RID:LMHash:NTHash:::`). LSA secrets are not included in this format.
+- `json`: JSON array of objects with provenance and details. `record_type` is `hash` or `lsa_secret`.
+  - Common fields: `record_type`, `source` (archive file name), `hostname`, `volume_id`, `parent_frn`, `snapshot_id`, `prefix`, `is_history`, `history_index`, `raw`.
+  - Hash fields: `username`, `rid`, `lm_hash`, `nt_hash`.
+  - LSA secret fields: `secret_type` (`LSA`, `LSA_RAW`, `LSA_KERBEROS`, `LSA_HASHED`), `secret_name`, `secret_value`.
 - `csv`: same fields as `json` with a header row.
 
-History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line.
+History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line. History LSA secrets are kept as well and flagged with `is_history` when their name carries a `_history` suffix.
 
 ## Example
 

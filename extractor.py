@@ -8,6 +8,13 @@ from impacket.examples.secretsdump import (
     SAMHashes,
 )
 
+LSA_SECRET_TYPE_NAMES: dict[object, str] = {
+    LSASecrets.SECRET_TYPE.LSA: "LSA",
+    LSASecrets.SECRET_TYPE.LSA_HASHED: "LSA_HASHED",
+    LSASecrets.SECRET_TYPE.LSA_RAW: "LSA_RAW",
+    LSASecrets.SECRET_TYPE.LSA_KERBEROS: "LSA_KERBEROS",
+}
+
 
 class HashExtractor:
     """Class to extract Windows hashes using impacket."""
@@ -62,7 +69,7 @@ class HashExtractor:
         self,
         security_file: str,
         system_file: str,
-    ) -> list[str]:
+    ) -> list[tuple[str, str]]:
         """Extract LSA secrets from SECURITY and SYSTEM files.
 
         Args:
@@ -70,17 +77,16 @@ class HashExtractor:
             system_file: Path to the SYSTEM file
 
         Returns:
-            List of formatted secrets
+            List of (secret_type, raw secret) tuples
 
         """
-        secrets: list[str] = []
+        secrets: list[tuple[str, str]] = []
 
-        def collect_secret(_secret_type: object, secret: str) -> None:
+        def collect_secret(secret_type: object, secret: str) -> None:
             """Collect a secret produced by impacket."""
-            for line in secret.splitlines():
-                line_s = line.strip()
-                if line_s and not line_s.startswith("["):
-                    secrets.append(line_s)
+            if secret:
+                type_name = LSA_SECRET_TYPE_NAMES.get(secret_type, str(secret_type))
+                secrets.append((type_name, secret))
 
         try:
             # Initialize local operations to get the boot key

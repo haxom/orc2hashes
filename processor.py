@@ -10,7 +10,7 @@ from pathlib import Path
 import py7zr
 
 from extractor import HashExtractor
-from records import HashRecord
+from records import HashRecord, Record, SecretRecord
 
 HIVE_TYPES = ("SYSTEM", "SAM", "SECURITY")
 
@@ -128,9 +128,9 @@ class OrcProcessor:
                 self.archive_name,
                 prefix,
             )
-        if len(hives["SYSTEM"]) > 1 or len(hives["SAM"]) > 1:
+        if len(hives["SYSTEM"]) > 1 or len(hives["SAM"]) > 1 or len(hives["SECURITY"]) > 1:
             self.logger.warning(
-                "Multiple SYSTEM/SAM files found in archive %s for prefix %s; processing all combinations",
+                "Multiple SYSTEM/SAM/SECURITY files found in archive %s for prefix %s; processing all combinations",
                 self.archive_name,
                 prefix,
             )
@@ -202,37 +202,82 @@ class OrcProcessor:
         )
         return True
 
-    def _extract_hashes(
+    def _extract_lsa_pair(
         self,
-        hive_sets: dict[str, dict[str, list[Path]]],
+        prefix: str,
+        system_file: Path,
+        security_file: Path,
         extractor: HashExtractor,
-    ) -> list[HashRecord]:
-        """Extract hashes from all complete hive sets."""
-        all_records: list[HashRecord] = []
-        hash_prefixes: dict[str, str] = {}
-        attempted_pairs = 0
-        failed_pairs = 0
+        secret_prefixes: dict[tuple[str, str], str],
+        all_secrets: list[SecretRecord],
+    ) -> bool:
+        """Extract LSA secrets from a SYSTEM/SECURITY pair and append new unique records."""
+        try:
+            secrets = extractor.extract_lsa_secrets(
+                security_file=str(security_file),
+                system_file=str(system_file),
+            )
+        except Exception:
+            self.logger.exception(
+                "Failed to extract LSA secrets from archive %s for prefix %s (SYSTEM=%s, SECURITY=%s)",
+                self.archive_name,
+                prefix,
+                system_file.name,
+                security_file.name,
+            )
+            return False
 
-        self.logger.info("Extracting hashes from SYSTEM and SAM files in archive %s...", self.archive_name)
-        for prefix in sorted(hive_sets):
-            hives = hive_sets[prefix]
-            if not self._validate_prefix(prefix, hives):
+        new_secrets = 0
+        for secret_type, raw_secret in secrets:
+            key = (secret_type, raw_secret)
+            if key in secret_prefixes:
+                self.logger.debug(
+                    "Duplicate LSA secret ignored in archive %s (already extracted from prefix %s) for prefix %s: %s",
+                    self.archive_name,
+                    secret_prefixes[key],
+                    prefix,
+                    raw_secret,
+                )
                 continue
+            try:
+                record = SecretRecord.from_raw(
+                    raw_secret,
+                    secret_type=secret_type,
+                    source=self.archive_name,
+                    hostname=self.hostname,
+                    prefix=prefix,
+                )
+            except ValueError as e:
+                self.logger.warning(
+                    "Ignoring malformed LSA secret in archive %s, prefix %s: %s",
+                    self.archive_name,
+                    prefix,
+                    e,
+                )
+                continue
+            secret_prefixes[key] = prefix
+            all_secrets.append(record)
+            new_secrets += 1
+            self.logger.info(
+                "LSA secret from archive %s, prefix %s: %s (%s)",
+                self.archive_name,
+                prefix,
+                record.secret_name,
+                secret_type,
+            )
 
-            for system_file in hives["SYSTEM"]:
-                for sam_file in hives["SAM"]:
-                    attempted_pairs += 1
-                    extracted = self._extract_pair(
-                        prefix,
-                        system_file,
-                        sam_file,
-                        extractor,
-                        hash_prefixes,
-                        all_records,
-                    )
-                    if not extracted:
-                        failed_pairs += 1
+        self.logger.info(
+            "Archive %s, prefix %s: %d LSA secret(s) extracted from SYSTEM=%s, SECURITY=%s",
+            self.archive_name,
+            prefix,
+            new_secrets,
+            system_file.name,
+            security_file.name,
+        )
+        return True
 
+    def _check_hash_results(self, attempted_pairs: int, failed_pairs: int) -> None:
+        """Raise or warn depending on hash extraction success."""
         if attempted_pairs == 0:
             msg = f"No complete SYSTEM/SAM hive set found in archive {self.archive_name}; no hashes extracted"
             self.logger.error(msg)
@@ -246,25 +291,92 @@ class OrcProcessor:
             raise RuntimeError(msg)
         if failed_pairs:
             self.logger.warning(
-                "Archive %s: extraction completed with %d failed pair(s) out of %d",
+                "Archive %s: hash extraction completed with %d failed pair(s) out of %d",
                 self.archive_name,
                 failed_pairs,
                 attempted_pairs,
             )
 
-        return all_records
+    def _log_lsa_results(self, attempted_pairs: int, failed_pairs: int) -> None:
+        """Log LSA secret extraction failures without aborting hash extraction."""
+        if attempted_pairs > 0 and failed_pairs == attempted_pairs:
+            self.logger.error(
+                "All %d LSA secret extraction(s) failed in archive %s",
+                attempted_pairs,
+                self.archive_name,
+            )
+        elif failed_pairs:
+            self.logger.warning(
+                "Archive %s: LSA extraction completed with %d failed pair(s) out of %d",
+                self.archive_name,
+                failed_pairs,
+                attempted_pairs,
+            )
+
+    def _extract_records(
+        self,
+        hive_sets: dict[str, dict[str, list[Path]]],
+        extractor: HashExtractor,
+    ) -> list[Record]:
+        """Extract hashes and LSA secrets from all complete hive sets."""
+        all_hashes: list[HashRecord] = []
+        all_secrets: list[SecretRecord] = []
+        hash_prefixes: dict[str, str] = {}
+        secret_prefixes: dict[tuple[str, str], str] = {}
+        attempted_hash_pairs = 0
+        failed_hash_pairs = 0
+        attempted_lsa_pairs = 0
+        failed_lsa_pairs = 0
+
+        self.logger.info("Extracting hashes from SYSTEM and SAM files in archive %s...", self.archive_name)
+        self.logger.info("Extracting LSA secrets from SYSTEM and SECURITY files in archive %s...", self.archive_name)
+        for prefix in sorted(hive_sets):
+            hives = hive_sets[prefix]
+            if not self._validate_prefix(prefix, hives):
+                continue
+
+            for system_file in hives["SYSTEM"]:
+                for sam_file in hives["SAM"]:
+                    attempted_hash_pairs += 1
+                    extracted = self._extract_pair(
+                        prefix,
+                        system_file,
+                        sam_file,
+                        extractor,
+                        hash_prefixes,
+                        all_hashes,
+                    )
+                    if not extracted:
+                        failed_hash_pairs += 1
+                for security_file in hives["SECURITY"]:
+                    attempted_lsa_pairs += 1
+                    extracted = self._extract_lsa_pair(
+                        prefix,
+                        system_file,
+                        security_file,
+                        extractor,
+                        secret_prefixes,
+                        all_secrets,
+                    )
+                    if not extracted:
+                        failed_lsa_pairs += 1
+
+        self._check_hash_results(attempted_hash_pairs, failed_hash_pairs)
+        self._log_lsa_results(attempted_lsa_pairs, failed_lsa_pairs)
+
+        return [*all_hashes, *all_secrets]
 
     def process_archive(
         self,
         archive_path: Path,
-    ) -> list[HashRecord]:
-        """Process a DFIR-Orc archive to extract Windows hashes.
+    ) -> list[Record]:
+        """Process a DFIR-Orc archive to extract Windows hashes and LSA secrets.
 
         Args:
             archive_path: Path to the 7z archive
 
         Returns:
-            List of extracted hash records
+            List of extracted hash and LSA secret records
 
         """
         self.archive_name = archive_path.name
@@ -330,18 +442,7 @@ class OrcProcessor:
         hive_sets = self._group_hives((system_files, sam_files, security_files))
         extractor = HashExtractor()
 
-        # Extractg secrets LSA from SECURITY and SYSTEM files for each combination found
-        # self.logger.info("Extracting LSA secrets from SECURITY and SYSTEM files...")
-        # for system_file in system_files:
-        #     for security_file in security_files:
-        #         hashes = extractor.extract_lsa_secrets(
-        #             security_file=str(security_file),
-        #             system_file=str(system_file),
-        #         )
-        #         all_hashes.extend(hashes)
-        #         self.logger.info("Hashes: %d hash(es) extracted", len(hashes))
-
-        return self._extract_hashes(hive_sets, extractor)
+        return self._extract_records(hive_sets, extractor)
 
     def cleanup(self) -> None:
         """Clean up temporary files unless keep_temp is enabled."""

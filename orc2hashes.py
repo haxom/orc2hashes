@@ -8,9 +8,9 @@ from pathlib import Path
 
 from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
-from records import HashRecord
+from records import HashRecord, Record
 
-__VERSION__ = "1.2.0"
+__VERSION__ = "1.3.0"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -112,7 +112,7 @@ def resolve_archives(args: argparse.Namespace) -> list[Path]:
     return archives
 
 
-def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[HashRecord]:
+def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[Record]:
     """Process a single archive with a dedicated temporary directory."""
     processor: OrcProcessor | None = None
     try:
@@ -124,7 +124,7 @@ def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool
 
 
 def write_output(
-    records: list[HashRecord],
+    records: list[Record],
     output: str | None,
     output_format: str,
     logger: logging.Logger,
@@ -149,9 +149,15 @@ def exit_code_for_errors(errors: list[Exception]) -> int:
     return 1
 
 
+def count_records(records: list[Record]) -> tuple[int, int]:
+    """Count hash records and LSA secret records."""
+    hash_count = sum(1 for record in records if isinstance(record, HashRecord))
+    return hash_count, len(records) - hash_count
+
+
 def process_archives(archives: list[Path], args: argparse.Namespace, logger: logging.Logger) -> int:
     """Process all resolved archives and write combined output."""
-    all_records: list[HashRecord] = []
+    all_records: list[Record] = []
     failed_archives: list[tuple[Path, Exception]] = []
 
     for archive_path in archives:
@@ -163,10 +169,17 @@ def process_archives(archives: list[Path], args: argparse.Namespace, logger: log
             logger.exception("Failed to process archive %s", archive_path)
             continue
         all_records.extend(records)
-        logger.info("Archive %s: %d hash(es) extracted", archive_path.name, len(records))
+        hash_count, secret_count = count_records(records)
+        logger.info(
+            "Archive %s: %d hash(es) and %d LSA secret(s) extracted",
+            archive_path.name,
+            hash_count,
+            secret_count,
+        )
 
     if not failed_archives or len(failed_archives) < len(archives):
-        logger.info("Total: %d hash(es) extracted", len(all_records))
+        total_hashes, total_secrets = count_records(all_records)
+        logger.info("Total: %d hash(es) and %d LSA secret(s) extracted", total_hashes, total_secrets)
         write_output(all_records, args.output, args.output_format, logger)
 
     if failed_archives:
