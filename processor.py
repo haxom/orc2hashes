@@ -86,6 +86,7 @@ class OrcProcessor:
         """
         self.logger = logging.getLogger("orc2hashes")
         self.keep_temp = keep_temp
+        self.archive_name = ""
 
         # Create a temporary directory for extraction
         base_dir = _resolve_temp_base(temp_dir)
@@ -114,19 +115,22 @@ class OrcProcessor:
         missing_required = [ht for ht in ("SYSTEM", "SAM") if not hives[ht]]
         if missing_required:
             self.logger.warning(
-                "Incomplete hive set for prefix %s: missing %s (skipping prefix)",
+                "Incomplete hive set in archive %s for prefix %s: missing %s (skipping prefix)",
+                self.archive_name,
                 prefix,
                 ", ".join(missing_required),
             )
             return False
         if not hives["SECURITY"]:
             self.logger.warning(
-                "Hive set for prefix %s has no SECURITY file (LSA secrets unavailable)",
+                "Hive set in archive %s for prefix %s has no SECURITY file (LSA secrets unavailable)",
+                self.archive_name,
                 prefix,
             )
         if len(hives["SYSTEM"]) > 1 or len(hives["SAM"]) > 1:
             self.logger.warning(
-                "Multiple SYSTEM/SAM files found for prefix %s; processing all combinations",
+                "Multiple SYSTEM/SAM files found in archive %s for prefix %s; processing all combinations",
+                self.archive_name,
                 prefix,
             )
         return True
@@ -148,7 +152,8 @@ class OrcProcessor:
             )
         except Exception:
             self.logger.exception(
-                "Failed to extract hashes for prefix %s (SYSTEM=%s, SAM=%s)",
+                "Failed to extract hashes from archive %s for prefix %s (SYSTEM=%s, SAM=%s)",
+                self.archive_name,
                 prefix,
                 system_file.name,
                 sam_file.name,
@@ -159,7 +164,8 @@ class OrcProcessor:
         for hash_line in hashes:
             if hash_line in hash_prefixes:
                 self.logger.debug(
-                    "Duplicate hash ignored (already extracted from prefix %s) for prefix %s: %s",
+                    "Duplicate hash ignored in archive %s (already extracted from prefix %s) for prefix %s: %s",
+                    self.archive_name,
                     hash_prefixes[hash_line],
                     prefix,
                     hash_line,
@@ -168,10 +174,11 @@ class OrcProcessor:
             hash_prefixes[hash_line] = prefix
             all_hashes.append(hash_line)
             new_hashes += 1
-            self.logger.info("Hash from prefix %s: %s", prefix, hash_line)
+            self.logger.info("Hash from archive %s, prefix %s: %s", self.archive_name, prefix, hash_line)
 
         self.logger.info(
-            "Prefix %s: %d hash(es) extracted from SYSTEM=%s, SAM=%s",
+            "Archive %s, prefix %s: %d hash(es) extracted from SYSTEM=%s, SAM=%s",
+            self.archive_name,
             prefix,
             new_hashes,
             system_file.name,
@@ -190,7 +197,7 @@ class OrcProcessor:
         attempted_pairs = 0
         failed_pairs = 0
 
-        self.logger.info("Extracting hashes from SYSTEM and SAM files...")
+        self.logger.info("Extracting hashes from SYSTEM and SAM files in archive %s...", self.archive_name)
         for prefix in sorted(hive_sets):
             hives = hive_sets[prefix]
             if not self._validate_prefix(prefix, hives):
@@ -211,16 +218,20 @@ class OrcProcessor:
                         failed_pairs += 1
 
         if attempted_pairs == 0:
-            msg = "No complete SYSTEM/SAM hive set found; no hashes extracted"
+            msg = f"No complete SYSTEM/SAM hive set found in archive {self.archive_name}; no hashes extracted"
             self.logger.error(msg)
             raise FileNotFoundError(msg)
         if failed_pairs == attempted_pairs:
-            msg = f"All {attempted_pairs} SYSTEM/SAM extraction(s) failed; no hashes extracted"
+            msg = (
+                f"All {attempted_pairs} SYSTEM/SAM extraction(s) failed in archive {self.archive_name}; "
+                "no hashes extracted"
+            )
             self.logger.error(msg)
             raise RuntimeError(msg)
         if failed_pairs:
             self.logger.warning(
-                "Extraction completed with %d failed pair(s) out of %d",
+                "Archive %s: extraction completed with %d failed pair(s) out of %d",
+                self.archive_name,
                 failed_pairs,
                 attempted_pairs,
             )
@@ -240,6 +251,7 @@ class OrcProcessor:
             List of extracted hashes
 
         """
+        self.archive_name = archive_path.name
         self.logger.info("Processing archive: %s", archive_path.name)
 
         # Extract hostname from archive name
@@ -260,8 +272,8 @@ class OrcProcessor:
                     break
 
         if not getthis_path or not getthis_path.exists():
-            self.logger.error("GetThis_Default.7z not found in the archive.")
-            msg = "GetThis_Default.7z not found in the archive."
+            msg = f"GetThis_Default.7z not found in archive {self.archive_name}."
+            self.logger.error(msg)
             raise FileNotFoundError(msg)
 
         # Extract SystemHives from GetThis_Default.7z
@@ -270,8 +282,8 @@ class OrcProcessor:
             if files_to_extract:
                 archive.extract(targets=files_to_extract, path=self.temp_dir)
             else:
-                self.logger.error("No SystemHives found in GetThis_Default.7z")
-                msg = "No SystemHives found in GetThis_Default.7z"
+                msg = f"No SystemHives found in GetThis_Default.7z of archive {self.archive_name}"
+                self.logger.error(msg)
                 raise FileNotFoundError(msg)
         self.logger.info("Extracted SystemHives to: %s", self.temp_dir)
 
@@ -286,7 +298,7 @@ class OrcProcessor:
 
         if not system_files or not sam_files:
             msg = (
-                "No SYSTEM and/or SAM hive files found in SystemHives "
+                f"No SYSTEM and/or SAM hive files found in SystemHives of archive {self.archive_name} "
                 f"(SYSTEM={len(system_files)}, SAM={len(sam_files)})"
             )
             self.logger.error(msg)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from processor import OrcProcessor
 
-__VERSION__ = "1.0.4"
+__VERSION__ = "1.1.0"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -19,11 +19,20 @@ def parse_arguments() -> argparse.Namespace:
         epilog="""
 Sample usage:
   %(prog)s -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
+  %(prog)s -i archives_dir/ -o hashes.txt -v INFO
         """,
     )
 
     # Main arguments
-    parser.add_argument("-i", "--input", type=str, required=True, help="DFIR-Orc (.7z) archive to process")
+    parser.add_argument(
+        "-i",
+        "--input",
+        type=str,
+        nargs="+",
+        required=True,
+        metavar="INPUT",
+        help="DFIR-Orc (.7z) archive(s) or directory containing archives to process",
+    )
     parser.add_argument("-o", "--output", type=str, help="Output file for extracted hashes (default: stdout)")
     parser.add_argument(
         "-d",
@@ -54,58 +63,117 @@ Sample usage:
     return parser.parse_args()
 
 
-def validate_inputs(args: argparse.Namespace) -> None:
-    """Validate input arguments."""
-    input_path = Path(args.input)
-
-    if not input_path.exists():
-        msg = f"The input file does not exist: {args.input}"
-        raise FileNotFoundError(msg)
-
-    if not input_path.is_file():
-        msg = f"The input is not a file: {args.input}"
-        raise ValueError(msg)
-
-    if input_path.suffix.lower() != ".7z":
-        msg = f"The input file must be a .7z archive: {args.input}"
-        raise ValueError(msg)
-
+def resolve_archives(args: argparse.Namespace) -> list[Path]:
+    """Resolve and validate input archives."""
     if args.verbose.upper() not in ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]:
         msg = f"Invalid verbosity level: {args.verbose}. Choose from DEBUG, INFO, WARNING, ERROR, CRITICAL."
         raise ValueError(msg)
+
+    archives: list[Path] = []
+    seen: set[Path] = set()
+    for raw_input in args.input:
+        input_path = Path(raw_input)
+
+        if not input_path.exists():
+            msg = f"The input path does not exist: {raw_input}"
+            raise FileNotFoundError(msg)
+
+        if input_path.is_dir():
+            candidates = sorted(
+                (path for path in input_path.iterdir() if path.is_file() and path.suffix.lower() == ".7z"),
+                key=lambda path: path.name,
+            )
+            if not candidates:
+                msg = f"No .7z archive found in directory: {raw_input}"
+                raise ValueError(msg)
+        elif input_path.is_file():
+            if input_path.suffix.lower() != ".7z":
+                msg = f"The input file must be a .7z archive: {raw_input}"
+                raise ValueError(msg)
+            candidates = [input_path]
+        else:
+            msg = f"The input path is not a regular file or directory: {raw_input}"
+            raise ValueError(msg)
+
+        for candidate in candidates:
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                archives.append(candidate)
+
+    return archives
+
+
+def process_archive(archive_path: Path, temp_dir: str | None, *, keep_temp: bool) -> list[str]:
+    """Process a single archive with a dedicated temporary directory."""
+    processor: OrcProcessor | None = None
+    try:
+        processor = OrcProcessor(temp_dir=temp_dir, keep_temp=keep_temp)
+        return processor.process_archive(archive_path=archive_path)
+    finally:
+        if processor is not None:
+            processor.cleanup()
+
+
+def write_hashes(hashes: list[str], output: str | None, logger: logging.Logger) -> None:
+    """Write extracted hashes to a file or stdout."""
+    if output:
+        output_path = Path(output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with output_path.open("w", encoding="utf-8") as f:
+            if hashes:
+                f.write("\n".join(hashes) + "\n")
+        logger.info("Hashes written to: %s", output)
+    else:
+        for hash_line in hashes:
+            print(hash_line)  # noqa: T201
+
+
+def exit_code_for_errors(errors: list[Exception]) -> int:
+    """Choose a non-zero exit code for failed archives."""
+    if any(not isinstance(error, (FileNotFoundError, ValueError)) for error in errors):
+        return 4
+    if any(isinstance(error, ValueError) for error in errors):
+        return 2
+    return 1
+
+
+def process_archives(archives: list[Path], args: argparse.Namespace, logger: logging.Logger) -> int:
+    """Process all resolved archives and write combined output."""
+    all_hashes: list[str] = []
+    failed_archives: list[tuple[Path, Exception]] = []
+
+    for archive_path in archives:
+        logger.info("Processing of archive: %s", archive_path)
+        try:
+            hashes = process_archive(archive_path, args.temp_dir, keep_temp=args.keep_temp)
+        except Exception as e:
+            failed_archives.append((archive_path, e))
+            logger.exception("Failed to process archive %s", archive_path)
+            continue
+        all_hashes.extend(hashes)
+        logger.info("Archive %s: %d hash(es) extracted", archive_path.name, len(hashes))
+
+    if not failed_archives or len(failed_archives) < len(archives):
+        logger.info("Total: %d hash(es) extracted", len(all_hashes))
+        write_hashes(all_hashes, args.output, logger)
+
+    if failed_archives:
+        logger.error("Processing failed for %d archive(s) out of %d", len(failed_archives), len(archives))
+        return exit_code_for_errors([error for _, error in failed_archives])
+
+    return 0
 
 
 def main() -> int:
     """Manage the overall flow of the program."""
     logger = logging.getLogger("orc2hashes")
-    processor = None
 
     try:
         args = parse_arguments()
         logging.basicConfig(level=args.verbose.upper(), format="%(asctime)s - %(levelname)s - %(message)s")
-
-        validate_inputs(args)
-
-        logger.info("Processing of archive: %s", args.input)
-        processor = OrcProcessor(temp_dir=args.temp_dir, keep_temp=args.keep_temp)
-
-        hashes = processor.process_archive(
-            archive_path=Path(args.input),
-        )
-        logger.info("Total: %d hash(es) extracted", len(hashes))
-
-        if args.output:
-            output_path = Path(args.output)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            with output_path.open("w", encoding="utf-8") as f:
-                if hashes:
-                    f.write("\n".join(hashes) + "\n")
-            logger.info("Hashes written to: %s", args.output)
-        else:
-            # stdout output
-            for hash_line in hashes:
-                print(hash_line)  # noqa: T201
-
+        archives = resolve_archives(args)
+        return process_archives(archives, args, logger)
     except FileNotFoundError as e:
         logger.critical(str(e))
         return 1
@@ -118,11 +186,6 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         logger.critical("Unexpected error: %s", e)
         return 4
-    finally:
-        # Cleanup resources if needed
-        if processor is not None:
-            processor.cleanup()
-    return 0
 
 
 if __name__ == "__main__":

@@ -6,14 +6,14 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 
 ```
 $ python3 orc2hashes.py --help
-usage: orc2hashes.py [-h] -i INPUT [-o OUTPUT] [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
+usage: orc2hashes.py [-h] -i INPUT [INPUT ...] [-o OUTPUT] [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
 options:
   -h, --help            show this help message and exit
-  -i INPUT, --input INPUT
-                        DFIR-Orc (.7z) archive to process
+  -i INPUT [INPUT ...], --input INPUT [INPUT ...]
+                        DFIR-Orc (.7z) archive(s) or directory containing archives to process
   -o OUTPUT, --output OUTPUT
                         Output file for extracted hashes (default: stdout)
   -d TEMP_DIR, --temp-dir TEMP_DIR
@@ -25,6 +25,7 @@ options:
 
 Sample usage:
   orc2hashes.py -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
+  orc2hashes.py -i archives_dir/ -o hashes.txt -v INFO
 ```
 
 ## Example
