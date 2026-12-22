@@ -6,22 +6,25 @@ Extract Windows password hashes from [DFIR-Orc](https://github.com/dfir-orc).
 
 ```
 $ python3 orc2hashes.py --help
-usage: orc2hashes.py [-h] -i INPUT [-o OUTPUT] [-d TEMP_DIR] -v VERBOSE [--version]
+usage: orc2hashes.py [-h] -i INPUT [-o OUTPUT] [-d TEMP_DIR] [--keep-temp] [-v VERBOSE] [--version]
 
 orc2hashes - Extract Windows password hashes from DFIR-Orc
 
 options:
   -h, --help            show this help message and exit
-  -i, --input INPUT     DFIR-Orc (.7z) archive to process
-  -o, --output OUTPUT   Output file for extracted hashes (default: stdout)
-  -d, --temp-dir TEMP_DIR
-                        Temporary directory for extraction (default: system temp directory)
-  -v, --verbose VERBOSE
+  -i INPUT, --input INPUT
+                        DFIR-Orc (.7z) archive to process
+  -o OUTPUT, --output OUTPUT
+                        Output file for extracted hashes (default: stdout)
+  -d TEMP_DIR, --temp-dir TEMP_DIR
+                        Base directory for temporary extraction (default: $TMPDIR if set, else /tmp)
+  --keep-temp           Keep the temporary extraction directory
+  -v VERBOSE, --verbose VERBOSE
                         Verbose output (DEBUG, INFO, WARNING, ERROR, CRITICAL)
   --version             show program's version number and exit
 
 Sample usage:
-  orc2hashes.py -i DFIR-Orc_archive.7z -o hashes.txt -v
+  orc2hashes.py -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
 ```
 
 ## Example
@@ -29,7 +32,7 @@ Sample usage:
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuratio, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).
 
 ```bash
-$ python3 orc2hashes.py -i ORC_WorkStation_Hostname_General.7z -o hashes.txt
+$ python3 orc2hashes.py -i ORC_WorkStation_Hostname_General.7z -o hashes.txt -v INFO
 
 2026-02-09 22:44:54,524 - INFO - Processing of archive: ORC_WorkStation_Hostname_General.7z
 2026-02-09 22:44:54,525 - INFO - Temporary directory: /tmp/orc2hashes_bhlqbqe5

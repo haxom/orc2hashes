@@ -8,7 +8,7 @@ from pathlib import Path
 
 from processor import OrcProcessor
 
-__VERSION__ = "1.0.3"
+__VERSION__ = "1.0.4"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -18,7 +18,7 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Sample usage:
-  %(prog)s -i DFIR-Orc_archive.7z -o hashes.txt -v
+  %(prog)s -i DFIR-Orc_archive.7z -o hashes.txt -v INFO
         """,
     )
 
@@ -77,11 +77,11 @@ def validate_inputs(args: argparse.Namespace) -> None:
 
 def main() -> int:
     """Manage the overall flow of the program."""
+    logger = logging.getLogger("orc2hashes")
     processor = None
 
     try:
         args = parse_arguments()
-        logger = logging.getLogger("orc2hashes")
         logging.basicConfig(level=args.verbose.upper(), format="%(asctime)s - %(levelname)s - %(message)s")
 
         validate_inputs(args)
@@ -97,8 +97,9 @@ def main() -> int:
         if args.output:
             output_path = Path(args.output)
             output_path.parent.mkdir(parents=True, exist_ok=True)
-            with Path.open(output_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(hashes))
+            with output_path.open("w", encoding="utf-8") as f:
+                if hashes:
+                    f.write("\n".join(hashes) + "\n")
             logger.info("Hashes written to: %s", args.output)
         else:
             # stdout output
