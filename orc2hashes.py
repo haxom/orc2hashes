@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 haxom <haxom@haxom.net>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """orc2hashes - Extract Windows password hashes from DFIR-Orc."""
 
 import argparse
@@ -10,7 +12,7 @@ from output import OUTPUT_FORMATS, format_output
 from processor import OrcProcessor
 from records import HashRecord, Record
 
-__VERSION__ = "1.4.0"
+__VERSION__ = "1.5.0"
 
 
 def parse_arguments() -> argparse.Namespace:

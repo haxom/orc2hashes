@@ -42,6 +42,14 @@ Sample usage:
 
 History hashes (`user_historyN`) are always kept. In structured formats, they are identified by `is_history: true` and `history_index: N`, with `username` set to the base user name; `raw` preserves the original line. History LSA secrets are kept as well and flagged with `is_history` when their name carries a `_history` suffix.
 
+## License
+
+This project is licensed under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
+
+Third-party dependencies:
+- [impacket](https://github.com/fortra/impacket): modified Apache License 1.1 (Fortra)
+- [py7zr](https://github.com/miurahr/py7zr): LGPL-2.1
+
 ## Example
 
 This program expects you to use the [default configuration](https://github.com/DFIR-ORC/dfir-orc-config), or at least the GetThis configuratio, in order to collect [System Hives](https://github.com/DFIR-ORC/dfir-orc-config/blob/master/config/GetSystemHives_config.xml).

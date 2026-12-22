@@ -1,3 +1,6 @@
+# Copyright (C) 2026 haxom <haxom@haxom.net>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Output formatting for extracted records."""
 
 import csv
